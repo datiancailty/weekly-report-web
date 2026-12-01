@@ -15,11 +15,71 @@ function hasNumber(v){return String(v??'').trim()!==''&&Number.isFinite(Number(v
 function fmt(v){return Number.isFinite(Number(v))?String(Number(Number(v).toFixed(2))):''}
 function inputValues(container){return [...container.querySelectorAll('input')].map(x=>x.value)}
 
-async function updatePeriod(resetSign=true){try{const data=await api('/api/period',{year:num(el('reportYear').value),issue:num(el('reportIssue').value)});el('reportPeriod').value=data.label;if(resetSign!==false)el('signDate').value=data.end;pageMeta.basic[1]=`第 ${el('reportIssue').value} 期周报`;pageMeta.basic[2]=data.label;if(el('page-basic').classList.contains('active'))showPage('basic')}catch(err){toast(err.message)}}
-el('reportYear').addEventListener('change',updatePeriod);el('reportIssue').addEventListener('change',updatePeriod);
+let activePeriod=null, hiddenSignDate=null;
+function readPeriod(){return window.ReportDates.period(el('reportYear').value,el('reportIssue').value)}
+function samePeriod(a,b){return a?.year===b?.year&&a?.issue===b?.issue}
+function requireActivePeriod(){
+ const selected=readPeriod();
+ if(!samePeriod(selected,activePeriod))throw new Error('请先确认切换报告周期');
+ return activePeriod;
+}
+function updateIssueLimit(){
+ try{el('reportIssue').max=window.ReportDates.issueCount(el('reportYear').value)}
+ catch{el('reportIssue').removeAttribute('max')}
+}
+function showPeriod(data,message=''){
+ el('reportPeriod').value=data?.label??'';
+ el('reportIssue').setCustomValidity(message);
+ pageMeta.basic[1]=data?`${data.year} 年第 ${data.issue} 期周报`:'生产运行周报';
+ pageMeta.basic[2]=data?.label??message;
+ if(el('page-basic').classList.contains('active')){
+  el('pageTitle').textContent=pageMeta.basic[1];
+  el('pageSubtitle').textContent=pageMeta.basic[2];
+ }
+}
+function hidePeriod(message,hideSign=true){
+ if(hideSign){hiddenSignDate??=el('signDate').value;el('signDate').value=''}
+ showPeriod(null,message);
+}
+function showActivePeriod(){
+ showPeriod(activePeriod);
+ if(hiddenSignDate!==null){el('signDate').value=hiddenSignDate;hiddenSignDate=null}
+}
+function updatePeriod(resetSign=true){
+ fixedPrompt ||= el('promptText').value;
+ updateIssueLimit();
+ let data;
+ try{data=readPeriod()}catch(err){
+  hidePeriod(err.message,resetSign!==false);toast(err.message);return;
+ }
+ activePeriod=data;
+ hiddenSignDate=null;
+ showPeriod(data);
+ if(resetSign!==false){
+  el('signDate').value=data.end;
+  if(typeof syncPeriodTime==='function')syncPeriodTime();
+ }
+}
+function selectPeriod(data){el('reportYear').value=data.year;el('reportIssue').value=data.issue}
+function changePeriod(){
+ let target;
+ try{target=readPeriod()}catch{updatePeriod();return}
+ if(!activePeriod){updatePeriod();return}
+ if(!samePeriod(target,activePeriod)&&confirmPeriodReset(target)){startPeriod(target);return}
+ selectPeriod(activePeriod);
+ updateIssueLimit();
+ showActivePeriod();
+}
+for(const id of ['reportYear','reportIssue'])el(id).addEventListener('change',changePeriod);
+el('reportIssue').addEventListener('input',()=>{
+ try{
+  if(samePeriod(readPeriod(),activePeriod))showActivePeriod();
+  else hidePeriod('请确认切换报告周期');
+ }catch(err){hidePeriod(err.message)}
+});
 
 document.querySelectorAll('.all-clear').forEach(b=>b.addEventListener('click',()=>{const card=b.closest('.card');card.querySelectorAll('input:not([disabled]),textarea').forEach(i=>i.value='');toast('已清空填写内容；固定表格仍会输出')}));
-document.querySelectorAll('.zero-action').forEach(b=>b.addEventListener('click',()=>{b.closest('.card').querySelectorAll('input:not([type=date]):not([disabled])').forEach(i=>i.value='0');toast('本项数值已全部设为 0')}));
+document.querySelectorAll('.zero-action').forEach(b=>b.addEventListener('click',()=>{b.closest('.card').querySelectorAll('input[data-zero]:enabled:not([readonly])').forEach(i=>i.value='0');renderPreviews();toast('本项统计数值已设为 0，明细保持不变')}));
 document.querySelectorAll('.unit-block .skip-btn').forEach(b=>b.addEventListener('click',()=>{b.closest('.unit-block').querySelectorAll('input').forEach(i=>i.value='');toast(b.closest('.unit-title').querySelector('b').textContent+' 已留空；Word 中仍保留固定行')}));
 
 function checkCompressors(){
@@ -28,17 +88,126 @@ function checkCompressors(){
  box.className='validation error';box.innerHTML='<span>!</span><div><b>单台本周运行时间超过170h</b><small></small></div>';box.querySelector('small').textContent=`${over.join('；')}，请检查对应机组读数。`;return false
 }
 function formatBukhara(iso){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Samarkand',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(iso))}
-function recalcCompressors(){
- document.querySelectorAll('.compressor-calc-row').forEach(calc=>{const unit=calc.dataset.unit,table=document.querySelector(`.compressor-row[data-unit="${unit}"]`),running=table.querySelector('select').value==='运行',offset=running?timeOffsetHours:0;calc.querySelector('.calc-offset').value=fmt(offset);const current=calc.querySelector('.calc-current-total').value,previous=calc.querySelector('.calc-prev-total').value,previousFault=calc.querySelector('.calc-prev-fault').value;if(hasNumber(current)){const projected=num(current)+offset;calc.querySelector('.calc-projected').value=fmt(projected);table.querySelector('.total').value=fmt(projected);if(hasNumber(previous)){const week=projected-num(previous);calc.querySelector('.calc-week').value=fmt(week);table.querySelector('.run').value=fmt(week);if(hasNumber(previousFault)){const since=num(previousFault)+week;calc.querySelector('.calc-current-fault').value=fmt(since);table.querySelector('.since-fault').value=fmt(since)}else calc.querySelector('.calc-current-fault').value=''}else{calc.querySelector('.calc-week').value='';calc.querySelector('.calc-current-fault').value=''}}else{calc.querySelector('.calc-projected').value='';calc.querySelector('.calc-week').value='';calc.querySelector('.calc-current-fault').value=''}});checkCompressors();if(document.querySelector('#preview-1'))renderPreviews()
+// Imported/restored official values without a current reading are not calculation outputs.
+function usesRuntimeCalculation(row,current){
+ if(hasNumber(current))row.dataset.calcActive='true';
+ return row.dataset.calcActive==='true';
 }
-function recalcAirCompressors(){document.querySelectorAll('.air-calc-row').forEach(row=>{const running=row.querySelector('.air-status').value==='运行',offset=running?timeOffsetHours:0,unit=row.querySelector('.air-unit').value;row.querySelector('.air-offset').value=fmt(offset);const raw=row.querySelector('.air-current').value;if(!hasNumber(raw)){row.querySelector('.air-projected').value='';row.querySelector('.air-total').value='';return}const current=unit==='second'?Math.round(num(raw)/3600):num(raw),projected=Math.round(current+offset);row.querySelector('.air-projected').value=String(projected);row.querySelector('.air-total').value=String(projected);el(row.dataset.unit==='A'?'airA':'airB').value=String(projected)});if(document.querySelector('#preview-4'))renderPreviews()}
-function recalcGenerators(){
- document.querySelectorAll('.generator-calc-row').forEach(calc=>{const unit=calc.dataset.unit,table=document.querySelector(`.generator-table tr[data-unit="${unit}"]`),running=table.querySelector('select').value==='运行',offset=running?timeOffsetHours:0,current=calc.querySelector('.gen-current').value,previous=calc.querySelector('.gen-prev').value;calc.querySelector('.gen-offset').value=fmt(offset);if(!hasNumber(current)){calc.querySelector('.gen-projected').value='';calc.querySelector('.gen-week').value='';calc.querySelector('.gen-official-total').value='';table.querySelector('.gen-hours').value='';table.querySelector('.gen-total').value='';return}const projected=num(current)+offset,officialTotal=Math.round(projected);calc.querySelector('.gen-projected').value=fmt(projected);calc.querySelector('.gen-official-total').value=String(officialTotal);table.querySelector('.gen-total').value=String(officialTotal);if(hasNumber(previous)){const week=projected-num(previous);calc.querySelector('.gen-week').value=fmt(week);table.querySelector('.gen-hours').value=fmt(week)}else{calc.querySelector('.gen-week').value='';table.querySelector('.gen-hours').value=''}});updateGen();if(document.querySelector('#preview-5'))renderPreviews()
+function runtimeOutput(calcField,officialField,value,active){
+ calcField.value=value;
+ if(active)officialField.value=value;
 }
-async function refreshTimeOffset(){try{const data=window.ReportDates.offset();bukharaTimeData=data;timeOffsetHours=num(data.remaining_hours);el('timeOffsetValue').textContent=`${fmt(timeOffsetHours)} h`;el('timeOffsetDetail').textContent=`布哈拉现在 ${formatBukhara(data.now)} → 本周六 ${formatBukhara(data.period_end)}（周报周期：上周六12:00至本周六12:00）`;recalcCompressors();recalcAirCompressors();recalcGenerators()}catch(err){el('timeOffsetValue').textContent='读取失败';el('timeOffsetDetail').textContent=err.message;toast('布哈拉时间读取失败：'+err.message)}}
+function recalcCompressors(row){
+ for(const calc of row?[row]:document.querySelectorAll('.compressor-calc-row')){
+  const table=document.querySelector(`.compressor-row[data-unit="${calc.dataset.unit}"]`);
+  const offset=table.querySelector('select').value==='运行'?timeOffsetHours:0;
+  const current=calc.querySelector('.calc-current-total').value;
+  const previous=calc.querySelector('.calc-prev-total').value;
+  const previousFault=calc.querySelector('.calc-prev-fault').value;
+  const active=usesRuntimeCalculation(calc,current);
+  const projected=hasNumber(current)?num(current)+offset:null;
+  const week=projected!==null&&hasNumber(previous)?projected-num(previous):null;
+  const since=week!==null&&hasNumber(previousFault)?num(previousFault)+week:null;
+  calc.querySelector('.calc-offset').value=fmt(offset);
+  runtimeOutput(calc.querySelector('.calc-projected'),table.querySelector('.total'),projected===null?'':fmt(projected),active);
+  runtimeOutput(calc.querySelector('.calc-week'),table.querySelector('.run'),week===null?'':fmt(week),active);
+  runtimeOutput(calc.querySelector('.calc-current-fault'),table.querySelector('.since-fault'),since===null?'':fmt(since),active);
+ }
+ checkCompressors();
+ if(!row)renderPreviews();
+}
+function recalcAirCompressors(row){
+ for(const calc of row?[row]:document.querySelectorAll('.air-calc-row')){
+  const offset=calc.querySelector('.air-status').value==='运行'?timeOffsetHours:0;
+  const raw=calc.querySelector('.air-current').value;
+  const active=usesRuntimeCalculation(calc,raw);
+  const current=calc.querySelector('.air-unit').value==='second'?Math.round(num(raw)/3600):num(raw);
+  const projected=hasNumber(raw)?String(Math.round(current+offset)):'';
+  calc.querySelector('.air-offset').value=fmt(offset);
+  calc.querySelector('.air-projected').value=projected;
+  runtimeOutput(calc.querySelector('.air-total'),el(calc.dataset.unit==='A'?'airA':'airB'),projected,active);
+ }
+ if(!row)renderPreviews();
+}
+function recalcGenerators(row){
+ for(const calc of row?[row]:document.querySelectorAll('.generator-calc-row')){
+  const table=document.querySelector(`.generator-table tr[data-unit="${calc.dataset.unit}"]`);
+  const offset=table.querySelector('select').value==='运行'?timeOffsetHours:0;
+  const current=calc.querySelector('.gen-current').value;
+  const previous=calc.querySelector('.gen-prev').value;
+  const active=usesRuntimeCalculation(calc,current);
+  const projected=hasNumber(current)?num(current)+offset:null;
+  const week=projected!==null&&hasNumber(previous)?fmt(projected-num(previous)):'';
+  const total=projected===null?'':String(Math.round(projected));
+  calc.querySelector('.gen-offset').value=fmt(offset);
+  calc.querySelector('.gen-projected').value=projected===null?'':fmt(projected);
+  runtimeOutput(calc.querySelector('.gen-week'),table.querySelector('.gen-hours'),week,active);
+  runtimeOutput(calc.querySelector('.gen-official-total'),table.querySelector('.gen-total'),total,active);
+ }
+ updateGen();
+ if(!row)renderPreviews();
+}
+function applyTimeSnapshot(data){
+ bukharaTimeData=data;timeOffsetHours=data?.remaining_hours??0;
+ el('timeOffsetValue').textContent=data?`${fmt(timeOffsetHours)} h`:'未锁定';
+ el('timeOffsetDetail').textContent=!data?'草稿没有可恢复的补时基准，保留已存数值。重新读取时间后才会使用新补时。':data.outside?`锁定时间不在所选期次的统计区间，不做自动补时。请输入该期截止（布哈拉 ${formatBukhara(data.period_end)}）的实际读数。`:`已锁定：布哈拉 ${formatBukhara(data.now)} → ${formatBukhara(data.period_end)}；仅运行设备补时。`;
+}
+function selectedReportPeriod(){return window.ReportDates.period(num(el('reportYear').value),num(el('reportIssue').value))}
+function recalcRuntime(){recalcCompressors();recalcAirCompressors();recalcGenerators()}
+function syncPeriodTime(){
+ const p=selectedReportPeriod();
+ if(bukharaTimeData&&bukharaTimeData.year===p.year&&bukharaTimeData.issue===p.issue)return;
+ applyTimeSnapshot(window.ReportDates.offset(bukharaTimeData?new Date(bukharaTimeData.now):new Date(),p));recalcRuntime();
+}
+function refreshTimeOffset(){try{applyTimeSnapshot(window.ReportDates.offset(new Date(),selectedReportPeriod()));recalcRuntime()}catch(err){toast('布哈拉时间读取失败：'+err.message)}}
+const runtimeGroups=['compressor','air','generator'];
+function runtimeRows(){
+ return runtimeGroups.flatMap(group=>[...document.querySelectorAll(`.${group}-calc-row`)].map(row=>[`${group}:${row.dataset.unit}`,row]));
+}
+function runtimeDerivedRows(){return runtimeRows().filter(([,row])=>row.dataset.calcActive==='true').map(([key])=>key)}
+function restoreRuntimeDerivedRows(saved){
+ const keys=new Set(Array.isArray(saved)?saved:[]);
+ for(const [key,row] of runtimeRows()){
+  if(keys.has(key))row.dataset.calcActive='true';else delete row.dataset.calcActive;
+ }
+}
+function restoreDraftState(snapshot,source,derivedRows){
+ resetWorkClipboard();
+ applyTimeSnapshot(snapshot);setImportSource(source);
+ restoreRuntimeDerivedRows(derivedRows);el('previousReportInput').value='';
+ updateGen();checkCompressors();
+}
 function bindCalcToggle(buttonId,panelId,label){el(buttonId).addEventListener('click',e=>{const panel=el(panelId),opening=panel.hidden;panel.hidden=!opening;e.currentTarget.textContent=opening?`收起${label}⌃`:`展开${label}⌄`})}
 bindCalcToggle('toggleCompressorCalc','compressorCalcPanel','《累计时间计算》');bindCalcToggle('toggleAirCalc','airCalcPanel','累计时间计算');bindCalcToggle('toggleGeneratorCalc','generatorCalcPanel','《累计时间计算》');el('refreshTimeOffset').addEventListener('click',refreshTimeOffset);
-document.querySelectorAll('.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.air-calc-row select,.generator-calc-row input:not([readonly])').forEach(i=>i.addEventListener('input',()=>{recalcCompressors();recalcAirCompressors();recalcGenerators()}));document.querySelectorAll('.compressor-row select,.compressor-row .fault,.compressor-row .plan').forEach(i=>i.addEventListener('input',recalcCompressors));document.querySelectorAll('.generator-table select').forEach(i=>i.addEventListener('input',recalcGenerators));
+function bindRuntimeCalculation(rowSelector,currentSelector,recalc){
+ document.querySelectorAll(rowSelector).forEach(row=>{
+  row.addEventListener('input',e=>{
+   if(!e.target.matches('input:not([readonly]), select'))return;
+   if(e.target.matches(currentSelector))row.dataset.calcActive='true';
+   recalc(row);
+  });
+ });
+}
+bindRuntimeCalculation('.compressor-calc-row','.calc-current-total',recalcCompressors);
+bindRuntimeCalculation('.air-calc-row','.air-current',recalcAirCompressors);
+bindRuntimeCalculation('.generator-calc-row','.gen-current',recalcGenerators);
+function bindRuntimeStatus(officialSelector,calcSelector,recalc){
+ document.querySelectorAll(officialSelector).forEach(select=>{
+  const calc=document.querySelector(`${calcSelector}[data-unit="${select.closest('tr').dataset.unit}"]`);
+  if(calc)select.addEventListener('input',()=>recalc(calc));
+ });
+}
+bindRuntimeStatus('.compressor-row select','.compressor-calc-row',recalcCompressors);
+bindRuntimeStatus('.generator-table select','.generator-calc-row',recalcGenerators);
+document.querySelectorAll('.runtime-clear').forEach(button=>button.addEventListener('click',()=>{
+ const card=button.closest('.card');
+ card.querySelectorAll('input:enabled:not(.calc-offset,.air-offset,.gen-offset)').forEach(input=>input.value='');
+ card.querySelectorAll('[data-calc-active]').forEach(row=>delete row.dataset.calcActive);
+ if(card.querySelector('#compressorValidation'))checkCompressors();
+ if(card.querySelector('#genTotal'))updateGen();
+ renderPreviews();
+ toast('已清空本表的填写和计算值；保留固定行、状态及补时');
+}));
 function updateGen(){const total=[...document.querySelectorAll('.gen-hours')].reduce((s,i)=>s+num(i.value),0);el('genTotal').textContent=total+' h';const remain=el('genRemain');if(total<=170){remain.textContent='距离上限还剩 '+(170-total)+' h';remain.style.color='#25825e';return true}remain.textContent='已超过上限 '+(total-170)+' h，请检查';remain.style.color='#c24331';return false}
 document.querySelectorAll('.gen-hours').forEach(i=>i.addEventListener('input',updateGen));
 
@@ -47,12 +216,13 @@ const imageInput=el('imageInput'),imagePreview=el('imagePreview'),uploadPlacehol
 
 document.querySelectorAll('.subtabs button').forEach((b,index)=>b.addEventListener('click',()=>{document.querySelectorAll('.subtabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const targets=['leakCard','drainCard','coordination'];if(index<2)el(targets[index]).scrollIntoView({behavior:'smooth',block:'start'})}));
 
-function collectCompressorRows(){return [...document.querySelectorAll('.compressor-row')].map(r=>({unit:r.dataset.unit,status:r.querySelector('select').value,fault:num(r.querySelector('.fault').value),plan:num(r.querySelector('.plan').value),run:num(r.querySelector('.run').value),total:r.querySelector('.total').value,since_fault:r.querySelector('.since-fault').value,reason:r.querySelector('.reason').value}))}
+function optionalRuntimeNumber(value){return value.trim()===''?'':num(value)}
+function collectCompressorRows(){return [...document.querySelectorAll('.compressor-row')].map(r=>({unit:r.dataset.unit,status:r.querySelector('select').value,fault:optionalRuntimeNumber(r.querySelector('.fault').value),plan:optionalRuntimeNumber(r.querySelector('.plan').value),run:optionalRuntimeNumber(r.querySelector('.run').value),total:r.querySelector('.total').value,since_fault:r.querySelector('.since-fault').value,reason:r.querySelector('.reason').value}))}
 function collectCompressorCalculation(){return [...document.querySelectorAll('.compressor-calc-row')].map(r=>({unit:r.dataset.unit,previous_total:r.querySelector('.calc-prev-total').value,current_total:r.querySelector('.calc-current-total').value,offset:r.querySelector('.calc-offset').value,projected_total:r.querySelector('.calc-projected').value,week_run:r.querySelector('.calc-week').value,previous_since_fault:r.querySelector('.calc-prev-fault').value,current_since_fault:r.querySelector('.calc-current-fault').value}))}
 function collectAirCalculation(){return [...document.querySelectorAll('.air-calc-row')].map(r=>({unit:r.dataset.unit,status:r.querySelector('.air-status').value,input_unit:r.querySelector('.air-unit').value,previous_total:r.querySelector('.air-prev').value,current_total:r.querySelector('.air-current').value,offset:r.querySelector('.air-offset').value,projected_total:r.querySelector('.air-projected').value,total:r.querySelector('.air-total').value}))}
 function collectGeneratorCalculation(){return [...document.querySelectorAll('.generator-calc-row')].map(r=>({unit:r.dataset.unit,previous_total:r.querySelector('.gen-prev').value,current_total:r.querySelector('.gen-current').value,offset:r.querySelector('.gen-offset').value,projected_total:r.querySelector('.gen-projected').value,week_run:r.querySelector('.gen-week').value,official_total:r.querySelector('.gen-official-total').value}))}
 function collectNormalStops(){const out={};document.querySelectorAll('.unit-block').forEach(block=>{const unit=window.ReportBrowser.unit(block.dataset.webUnit);const v=inputValues(block);out[unit]=[{date:v[0]||'',stop:v[1]||'',start:v[2]||'',reason:v[3]||''}]});return out}
-function collectGeneratorRows(){return [...document.querySelectorAll('.generator-table tbody tr')].map(r=>{const inputs=[...r.querySelectorAll('input')];return{unit:r.querySelector('b').textContent.replace(/\s+/g,''),status:r.querySelector('select').value,week:num(inputs[0].value),total:inputs[1].value,reason:inputs[2].value}})}
+function collectGeneratorRows(){return [...document.querySelectorAll('.generator-table tbody tr')].map(r=>{const inputs=[...r.querySelectorAll('input')];return{unit:r.querySelector('b').textContent.replace(/\s+/g,''),status:r.querySelector('select').value,week:optionalRuntimeNumber(inputs[0].value),total:inputs[1].value,reason:inputs[2].value}})}
 function collectGeneratorFaults(){const out={};document.querySelectorAll('#generatorFaultCard tbody tr').forEach(r=>{const v=inputValues(r);out[r.dataset.unit]={datetime:v[0],reason:v[1],result:v[2],remark:v[3]}});return out}
 function collectData(){
  const leakInputs=[...document.querySelector('#leakCard .report-table tbody tr').querySelectorAll('input')];
@@ -64,16 +234,6 @@ function collectData(){
  air_a:el('airA').value,air_b:el('airB').value,air_calculation:collectAirCalculation(),generators:collectGeneratorRows(),generator_calculation:collectGeneratorCalculation(),generator_faults:collectGeneratorFaults(),temp_high:el('tempHigh').value,temp_low:el('tempLow').value,rates:[...document.querySelectorAll('.rate')].map(x=>num(x.value)),legacy_problem:el('legacyProblem').value,raw_work_text:el('rawWorkText').value,work_text:el('workText').value,next_work:window.ReportBrowser.withTraining(el('nextWork').value),image_data:imageData,image_caption:el('imageCaption').value,import_source:importedSource};
 }
 
-function applyDraft(d){
- if(!d||!Object.keys(d).length)return;
- const simple={reportYear:d.year,reportIssue:d.issue,rawWorkText:d.raw_work_text,preparedBy:d.prepared_by,signedBy:d.signed_by,signDate:d.sign_date,leakFound:d.leak_found,leakDone:d.leak_done,leakPending:d.leak_pending,drainCount:d.drain_count,coordination:d.coordination,airA:d.air_a,airB:d.air_b,tempHigh:d.temp_high,tempLow:d.temp_low,legacyProblem:d.legacy_problem,workText:d.work_text,nextWork:d.next_work,imageCaption:d.image_caption};Object.entries(simple).forEach(([id,v])=>{if(el(id)&&v!==undefined)el(id).value=v});
- if(d.compressors)document.querySelectorAll('.compressor-row').forEach((r,i)=>{const x=d.compressors[i];if(!x)return;r.querySelector('select').value=x.status;r.querySelector('.fault').value=x.fault??'';r.querySelector('.plan').value=Number(x.plan)===168?0:(x.plan??'');r.querySelector('.run').value=x.run??'';r.querySelector('.total').value=x.total??'';r.querySelector('.since-fault').value=x.since_fault??'';r.querySelector('.reason').value=r.dataset.unit==='机组02'?'':(x.reason??'')});
- if(d.compressor_calculation)d.compressor_calculation.forEach(x=>{const r=document.querySelector(`.compressor-calc-row[data-unit="${x.unit}"]`);if(!r)return;r.querySelector('.calc-prev-total').value=x.previous_total??'';r.querySelector('.calc-current-total').value=x.current_total??'';r.querySelector('.calc-prev-fault').value=x.previous_since_fault??''});
- if(d.air_calculation)d.air_calculation.forEach(x=>{const r=document.querySelector(`.air-calc-row[data-unit="${x.unit}"]`);if(!r)return;r.querySelector('.air-status').value=x.status||'运行';r.querySelector('.air-unit').value=x.input_unit||'hour';r.querySelector('.air-prev').value=x.previous_total??'';r.querySelector('.air-current').value=x.current_total??''});
- if(d.generator_calculation)d.generator_calculation.forEach(x=>{const r=document.querySelector(`.generator-calc-row[data-unit="${x.unit}"]`);if(!r)return;r.querySelector('.gen-prev').value=x.previous_total??'';r.querySelector('.gen-current').value=x.current_total??''});
- if(d.generators)document.querySelectorAll('.generator-table tbody tr').forEach((r,i)=>{const x=d.generators[i];if(!x)return;r.querySelector('select').value=x.status;const ins=[...r.querySelectorAll('input')];[x.week,x.total,x.reason].forEach((v,j)=>ins[j].value=v??'')});
- recalcCompressors();recalcAirCompressors();recalcGenerators();updateGen();updatePeriod(false);toast('已恢复草稿')
-}
 
 el('clearWork').addEventListener('click',()=>{el('rawWorkText').value='';el('workText').value='';renderPreviews()});function deriveNextWork(){
  const source=(el('workText').value.trim()||el('rawWorkText').value.trim());
@@ -98,23 +258,84 @@ el('deriveNextWork').addEventListener('click',deriveNextWork);
 el('clearNextWork').addEventListener('click',()=>{el('nextWork').value=window.ReportBrowser.withTraining('');renderPreviews()});
 function copyTextNow(text){const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';document.body.appendChild(area);area.focus();area.select();area.setSelectionRange(0,area.value.length);let copied=false;try{copied=document.execCommand('copy')}finally{area.remove()}return copied}
 function completeWorkPrompt(raw){return `${(fixedPrompt||el('promptText').value).trim()}\n\n以下是待筛选整理的原始记录：\n${raw.trim()}`}
-el('freeWebBtn').addEventListener('click',e=>{const text=el('rawWorkText').value.trim();if(!text){toast('请先把杂乱记录粘贴到“原始杂乱记录”');return}if(!window.confirm('ChatGPT 在外部网站。只有确认记录可以对外发送时，才继续并手动提交。是否复制整理提示与原始记录？'))return;const payload=completeWorkPrompt(text),btn=e.currentTarget;btn.textContent='正在复制完整内容…';if(copyTextNow(payload)){window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');btn.textContent='复制完整内容并打开免费网页版';return}navigator.clipboard.writeText(payload).then(()=>{window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请直接粘贴发送')}).catch(()=>{el('promptText').value=payload;el('promptText').closest('details').open=true;el('promptText').focus();el('promptText').select();toast('自动复制被浏览器拦截，完整内容已选中，请按⌘C')}).finally(()=>{btn.textContent='复制完整内容并打开免费网页版'})});
-el('pasteAiResult').addEventListener('click',async()=>{try{const text=await navigator.clipboard.readText();if(!text.trim())throw new Error('剪贴板没有文字');el('workText').value=text.trim();renderPreviews();toast('网页版整理结果已粘贴，请人工复核')}catch(err){toast('无法读取剪贴板：'+err.message)}});
+let workClipboardGeneration=0;
+const copyWorkLabel='复制完整内容并打开免费网页版';
+function resetWorkClipboard(){workClipboardGeneration++;el('promptText').value=fixedPrompt;el('freeWebBtn').textContent=copyWorkLabel;}
+el('freeWebBtn').addEventListener('click',e=>{const text=el('rawWorkText').value.trim();if(!text){toast('请先把杂乱记录粘贴到“原始杂乱记录”');return}if(!window.confirm('ChatGPT 在外部网站。只有确认记录可以对外发送时，才继续并手动提交。是否复制整理提示与原始记录？'))return;const payload=completeWorkPrompt(text),btn=e.currentTarget,generation=workClipboardGeneration;btn.textContent='正在复制完整内容…';if(copyTextNow(payload)){window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请在免费网页版直接粘贴发送');btn.textContent='复制完整内容并打开免费网页版';return}Promise.resolve().then(()=>{if(generation===workClipboardGeneration)return navigator.clipboard.writeText(payload)}).then(()=>{if(generation!==workClipboardGeneration)return;window.open('https://chatgpt.com/','_blank','noopener,noreferrer');toast('Prompt＋原始记录已复制，请直接粘贴发送')}).catch(()=>{if(generation!==workClipboardGeneration)return;el('promptText').value=payload;el('promptText').closest('details').open=true;el('promptText').focus();el('promptText').select();toast('自动复制被浏览器拦截，完整内容已选中，请按⌘C')}).finally(()=>{if(generation===workClipboardGeneration)btn.textContent=copyWorkLabel})});
+el('pasteAiResult').addEventListener('click',async()=>{const generation=workClipboardGeneration;try{const text=await navigator.clipboard.readText();if(generation!==workClipboardGeneration)return;if(!text.trim())throw new Error('剪贴板没有文字');el('workText').value=text.trim();renderPreviews();toast('网页版整理结果已粘贴，请人工复核')}catch(err){if(generation===workClipboardGeneration)toast('无法读取剪贴板：'+err.message)}});
 
-el('previousReportInput').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{const result=await window.ReportWord.importPrevious(await window.ReportBrowser.readWord(file),file.name);result.compressors?.forEach((row,i)=>row.unit='机组0'+(i+1));applyImportedPrevious(result);if(result.station)window.ReportBrowser.setStation(result.station);if(result.compressor_ids)window.ReportBrowser.setUnits(result.compressor_ids);toast('已在本机读取压缩机整表及空压机、发电机上次累计')}catch(err){e.target.value='';toast('导入失败：'+err.message)}});
+el('previousReportInput').addEventListener('change',async e=>{
+ const input=e.currentTarget,file=input.files[0];if(!file)return;
+ const version=window.ReportBrowser.stateVersion();
+ try{
+  const result=await window.ReportWord.importPrevious(await window.ReportBrowser.readWord(file),file.name);
+  if(input.files[0]!==file)return;
+  if(version!==window.ReportBrowser.stateVersion())throw new Error('表单绑定已变更，请重新选择上一期文件');
+  window.ReportBrowser.bindPrevious(result);applyImportedPrevious(result);toast('已读取压缩机运行表及上次累计；本期读数请重新填写');
+ }catch(err){if(input.files[0]===file){input.value='';toast('导入失败：'+err.message)}}
+});
+
+function setImportSource(source){
+ importedSource=source;
+ el('importSource').textContent=source?`已读取：${source.filename}（本机解析，指纹 ${source.sha256.slice(0,12)}…）`:'尚未导入';
+}
+function resetImportedSource(){setImportSource(null);el('previousReportInput').value='';}
 
 function applyImportedPrevious(d){
- importedSource=d.import_source;el('importSource').textContent=`已读取：${importedSource.filename}（本机解析，指纹 ${importedSource.sha256.slice(0,12)}…）`;
- if(d.compressors)document.querySelectorAll('.compressor-row').forEach((r,i)=>{const x=d.compressors[i];if(!x)return;r.querySelector('select').value=x.status||'备用';r.querySelector('.fault').value=x.fault??0;r.querySelector('.plan').value=x.plan??0;r.querySelector('.run').value=x.run??0;r.querySelector('.total').value=x.total??'';r.querySelector('.since-fault').value=x.since_fault??'';r.querySelector('.reason').value=r.dataset.unit==='机组02'?'':(x.reason??'');const calc=document.querySelector(`.compressor-calc-row[data-unit="${r.dataset.unit}"]`);calc.querySelector('.calc-prev-total').value=x.total??'';calc.querySelector('.calc-current-total').value='';calc.querySelector('.calc-prev-fault').value=x.since_fault??''});
+ setImportSource(d.import_source);
+ restoreRuntimeDerivedRows([]);
+ if(d.compressors)document.querySelectorAll('.compressor-row').forEach((r,i)=>{const x=d.compressors[i];if(!x)return;r.querySelector('select').value=x.status||'备用';r.querySelector('.fault').value=x.fault??0;r.querySelector('.plan').value=x.plan??0;r.querySelector('.run').value=x.run??0;r.querySelector('.total').value=x.total??'';r.querySelector('.since-fault').value=x.since_fault??'';r.querySelector('.reason').value=x.reason??'';const calc=document.querySelector(`.compressor-calc-row[data-unit="${r.dataset.unit}"]`);calc.querySelector('.calc-prev-total').value=x.total??'';calc.querySelector('.calc-current-total').value='';calc.querySelector('.calc-prev-fault').value=x.since_fault??''});
  if(d.air_a!==undefined){el('airA').value=d.air_a;document.querySelector('.air-calc-row[data-unit="A"] .air-prev').value=d.air_a}if(d.air_b!==undefined){el('airB').value=d.air_b;document.querySelector('.air-calc-row[data-unit="B"] .air-prev').value=d.air_b}document.querySelectorAll('.air-current').forEach(x=>x.value='');
- if(d.generators)d.generators.filter(x=>/^\d#/.test(x.unit)).forEach(x=>{const calc=document.querySelector(`.generator-calc-row[data-unit="${x.unit}"]`);if(!calc)return;calc.querySelector('.gen-prev').value=x.total??'';calc.querySelector('.gen-current').value=''});
+ document.querySelectorAll('.generator-calc-row').forEach(calc=>{
+  const x=d.generators?.find(r=>r.unit.replace(/\s+/g,'').replace(/＃/g,'#')===calc.dataset.unit);
+  calc.querySelector('.gen-prev').value=x?.total??'';calc.querySelector('.gen-current').value='';
+  const table=document.querySelector(`.generator-table tr[data-unit="${calc.dataset.unit}"]`);
+  table.querySelector('.gen-hours').value='';table.querySelector('.gen-total').value='';
+ });
  recalcCompressors();recalcAirCompressors();recalcGenerators();renderPreviews();
 }
 
-function saveDraft(){try{window.ReportBrowser.saveDraft(imageData);toast('草稿已下载，请妥善保管')}catch(err){toast(err.message)}}
-async function exportWord(button){if(!checkCompressors()){showPage('compressor');toast('压缩机单台本周运行时间不能超过170h');return}if(!updateGen()){showPage('runtime');toast('发电机本周运行时间合计不能超过 170 h');return}button.classList.add('loading');button.textContent='正在按WPS校验模板生成…';try{const data=await api('/api/export',collectData());button.classList.add('download-ready');button.textContent='✓ 高保真文件已生成';toast(`已生成 ${data.filename}`);window.ReportBrowser.download(data.blob,data.filename)}catch(err){toast('生成失败：'+err.message)}finally{button.classList.remove('loading');setTimeout(()=>{button.textContent=button.id==='bottomPreview'?'生成高保真 Word →':'生成高保真 Word'},2500)}}
+function saveDraft(){try{requireActivePeriod();window.ReportBrowser.saveDraft(imageData,bukharaTimeData,importedSource,runtimeDerivedRows());toast('草稿已下载，请妥善保管')}catch(err){toast(err.message)}}
+async function exportWord(button){
+ let period;
+ try{period=requireActivePeriod()}catch(err){showPage('basic');toast(err.message);return}
+ if(!checkCompressors()){showPage('compressor');toast('压缩机单台本周运行时间不能超过170h');return}
+ if(!updateGen()){showPage('runtime');toast('发电机本周运行时间合计不能超过 170 h');return}
+ button.classList.add('loading');button.textContent='正在按WPS校验模板生成…';
+ try{
+  const data=await api('/api/export',collectData());
+  if(activePeriod!==period)return;
+  button.classList.add('download-ready');button.textContent='✓ 高保真文件已生成';toast(`已生成 ${data.filename}`);window.ReportBrowser.download(data.blob,data.filename);
+ }catch(err){if(activePeriod===period)toast('生成失败：'+err.message)}
+ finally{button.classList.remove('loading');setTimeout(()=>{button.textContent=button.id==='bottomPreview'?'生成高保真 Word →':'生成高保真 Word'},2500)}
+}
 el('previewBtn').textContent='生成高保真 Word';el('bottomPreview').textContent='生成高保真 Word →';el('previewBtn').addEventListener('click',e=>exportWord(e.currentTarget));el('bottomPreview').addEventListener('click',e=>exportWord(e.currentTarget));document.querySelector('.top-actions .secondary').addEventListener('click',saveDraft);
-document.querySelector('.new-report').addEventListener('click',()=>{el('reportIssue').value=num(el('reportIssue').value)+1;updatePeriod();toast('已创建下一期，日期已自动推算')});
+function confirmPeriodReset(target){
+ return window.confirm(`切换到 ${target.year} 年第 ${target.issue} 期（${target.label}）？\n\n确认后将清空当前填写内容、累计读数、签名和附件；取消可先下载草稿。站场、机组和已选模板保留，不自动带入上期数据。`);
+}
+function startPeriod(target){
+ resetWorkClipboard();
+ const keep=new Set(['reportYear','reportIssue','reportPeriod','stationName','webTemplate']);
+ document.querySelectorAll('main input,main select,main textarea').forEach(field=>{
+  if(keep.has(field.id))return;
+  if(field.tagName==='SELECT')field.selectedIndex=Math.max(0,[...field.options].findIndex(option=>option.defaultSelected));
+  else field.value=field.type==='file'?'':field.defaultValue;
+ });
+ el('promptText').value=fixedPrompt;
+ el('nextWork').value=window.ReportBrowser.withTraining('');
+ document.querySelectorAll('.rate').forEach(field=>field.disabled=true);
+ el('unlockRates').textContent='✎ 手动修改';
+ resetImportedSource();
+ restoreRuntimeDerivedRows([]);
+ imageData='';imagePreview.removeAttribute('src');imagePreview.style.display='none';uploadPlaceholder.style.display='';
+ bukharaTimeData=null;selectPeriod(target);updatePeriod();checkCompressors();updateGen();renderPreviews();showPage('basic');
+ toast(`已新建 ${target.year} 年第 ${target.issue} 期，未带入原周报内容`);
+}
+document.querySelector('.new-report').addEventListener('click',()=>{
+ let target;
+ try{const current=requireActivePeriod();target=window.ReportDates.nextPeriod(current.year,current.issue)}catch(err){showPage('basic');toast(err.message);return}
+ if(confirmPeriodReset(target))startPeriod(target);
+});
 
 function esc(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function tableHtml(headers,rows){return `<div class="table-scroll"><table class="output-table"><thead><tr>${headers.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
@@ -143,4 +364,4 @@ function renderPreviews(){
 }
 document.querySelector('.content').addEventListener('input',renderPreviews);document.querySelector('.content').addEventListener('change',renderPreviews);
 
-window.ReportBrowser.init({renderPreviews, recalc:()=>{recalcCompressors();recalcAirCompressors();recalcGenerators();}, onImage:url=>{imageData=url;imagePreview.src=url;imagePreview.style.display=url?'block':'none';uploadPlaceholder.style.display=url?'none':'';}, updatePeriod, refreshTimeOffset, toast});
+window.ReportBrowser.init({renderPreviews, onRestore:restoreDraftState, onImage:url=>{imageInput.value='';imageData=url;imagePreview.src=url;imagePreview.style.display=url?'block':'none';uploadPlaceholder.style.display=url?'none':'';}, updatePeriod, refreshTimeOffset, toast});

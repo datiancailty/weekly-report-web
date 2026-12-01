@@ -1,0 +1,243 @@
+// Run with Node's test runner and Playwright installed (see README).
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const { after, before, test } = require('node:test');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '..');
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const server = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, 'http://localhost');
+  const file = path.join(root, pathname === '/' ? 'index.html' : pathname);
+  try {
+    res.setHeader('Content-Type', `${types[path.extname(file)] || 'text/plain'}; charset=utf-8`);
+    res.end(await readFile(file));
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+let browser, url;
+before(async () => {
+  await new Promise((resolve, reject) => server.listen(0, '127.0.0.1', resolve).once('error', reject));
+  url = `http://127.0.0.1:${server.address().port}`;
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  if (server.listening) await new Promise(resolve => server.close(resolve));
+});
+
+function browserTest(name, exercise) {
+  test(name, async () => {
+    const page = await browser.newPage();
+    try {
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      page.setDefaultTimeout(1800);
+      await page.clock.setFixedTime(new Date('2026-08-22T06:00:00Z'));
+      await page.goto(url);
+      await exercise(page);
+      assert.deepEqual(errors, []);
+    } finally {
+      await page.close();
+    }
+  });
+}
+const nav = (page, section) => page.locator(`[data-page="${section}"]`).click();
+const values = locator => locator.evaluateAll(fields => fields.map(field => field.value));
+async function fill(scope, data) {
+  for (const [selector, value] of Object.entries(data)) await scope.locator(selector).fill(value);
+}
+const firstCompressor = '.compressor-row[data-unit="机组01"]';
+const firstCompCalc = '.compressor-calc-row[data-unit="机组01"]';
+const firstGen = '.generator-table tr[data-unit="1#燃气发电机"]';
+const firstGenCalc = '.generator-calc-row[data-unit="1#燃气发电机"]';
+const airA = '.air-calc-row[data-unit="A"]';
+
+browserTest('late draft and clipboard reads cannot overwrite a new report', async page => {
+  const state = await page.evaluate(async () => {
+    const year = el('reportYear').value, issue = el('reportIssue').value;
+    const file = new File(['{}'], 'test.json');
+    let finishDraft, finishPaste;
+    file.text = () => new Promise(resolve => { finishDraft = resolve; });
+    Object.defineProperty(navigator, 'clipboard', { value: {readText: () => new Promise(resolve => { finishPaste = resolve; })} });
+    window.confirm = () => true;
+    const dt = new DataTransfer();dt.items.add(file);
+    const input = el('webDraft');input.files=dt.files;input.dispatchEvent(new Event('change'));
+    el('pasteAiResult').click();document.querySelector('.new-report').click();
+    const next = el('reportIssue').value;
+    finishDraft(JSON.stringify({format:'weekly-report-web-v1',values:{reportYear:year,reportIssue:issue,workText:'旧草稿'}}));
+    finishPaste('旧剪贴板');
+    await new Promise(resolve => setTimeout(resolve,25));
+    return [next,el('reportIssue').value,el('workText').value];
+  });
+  assert.deepEqual(state,[state[0],state[0],'']);
+});
+
+browserTest('removing a compressor input invalidates only outputs that depend on it', async page => {
+  await nav(page, 'compressor');
+  await page.locator('#toggleCompressorCalc').click();
+  const calc = page.locator(firstCompCalc), row = page.locator(firstCompressor);
+  await fill(calc, { '.calc-prev-total': '100', '.calc-prev-fault': '25', '.calc-current-total': '290' });
+  assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['190', '290', '215']);
+  assert.match(await page.locator('#compressorValidation').innerText(), /超过170h/);
+  await calc.locator('.calc-prev-fault').fill('');
+  assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['190', '290', '']);
+  await calc.locator('.calc-prev-total').fill('');
+  assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['', '290', '']);
+  assert.match(await page.locator('#compressorValidation').innerText(), /符合要求/);
+  await calc.locator('.calc-current-total').fill('');
+  assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['', '', '']);
+  assert.equal(await page.locator('#preview-1 tbody tr').first().locator('td').nth(6).textContent(), '');
+});
+
+browserTest('editing a runtime calculation does not redraw unrelated official values', async page => {
+  // Seed the official values through the actual browser draft restore path.
+  const draft = await page.evaluate(() => {
+    const fields = [...document.querySelectorAll('main input:not([type=file]),main select,main textarea:not(#promptText)')];
+    const data = {};
+    const put = (selector, value) => {
+      const field = document.querySelector(selector);
+      data[field.id || `${field.tagName}:${fields.indexOf(field)}`] = value;
+    };
+    put('#reportYear', document.querySelector('#reportYear').value);
+    put('#reportIssue', document.querySelector('#reportIssue').value);
+    put('#airA', '808');
+    put('.generator-table tr[data-unit="1#燃气发电机"] .gen-hours', '33');
+    put('.generator-table tr[data-unit="1#燃气发电机"] .gen-total', '999');
+    return {format: 'weekly-report-web-v1', values: data};
+  });
+  await page.locator('#webDraft').setInputFiles({name: 'synthetic-draft.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(draft))});
+  await page.locator('#toast').filter({hasText: '草稿已恢复'}).waitFor({state: 'visible'});
+  await nav(page, 'runtime');
+  await page.locator('#toggleAirCalc').click();
+  const otherAir = page.locator('.air-calc-row[data-unit="B"]');
+  await otherAir.locator('.air-status').selectOption('备用');
+  await otherAir.locator('.air-current').fill('22');
+  assert.equal(await page.locator('#airB').inputValue(), '22');
+  assert.equal(await page.locator('#airA').inputValue(), '808');
+  assert.deepEqual(await values(page.locator(firstGen).locator('.gen-hours,.gen-total')), ['33', '999']);
+  assert.match(await page.locator('#genTotal').innerText(), /33 h/);
+  const ownAir = page.locator(airA);
+  await ownAir.locator('.air-status').selectOption('备用');
+  await ownAir.locator('.air-current').fill('900');
+  assert.equal(await page.locator('#airA').inputValue(), '900');
+  await ownAir.locator('.air-current').fill('');
+  assert.equal(await page.locator('#airA').inputValue(), '');
+  assert.equal(await page.locator('#airB').inputValue(), '22');
+  assert.doesNotMatch(await page.locator('#preview-4 .preview-body').textContent(), /900/);
+});
+
+browserTest('removing a generator input invalidates only its dependent outputs and updates the sum', async page => {
+  await nav(page, 'runtime');
+  await page.locator('#toggleGeneratorCalc').click();
+  const calc = page.locator(firstGenCalc), row = page.locator(firstGen);
+  await fill(calc, { '.gen-prev': '90', '.gen-current': '120' });
+  assert.deepEqual(await values(row.locator('.gen-hours,.gen-total')), ['30', '120']);
+  await calc.locator('.gen-prev').fill('');
+  assert.deepEqual(await values(row.locator('.gen-hours,.gen-total')), ['', '120']);
+  assert.equal(await page.locator('#genTotal').innerText(), '0 h');
+  assert.equal(await page.locator('#preview-5 tbody tr').first().locator('td').nth(2).textContent(), '');
+  await calc.locator('.gen-current').fill('');
+  assert.deepEqual(await values(row.locator('.gen-hours,.gen-total')), ['', '']);
+});
+
+browserTest('runtime clear buttons leave fixed rows, status and other cards intact', async page => {
+  await nav(page, 'compressor');
+  await page.locator('#toggleCompressorCalc').click();
+  await fill(page.locator(firstCompCalc), { '.calc-prev-total': '100', '.calc-prev-fault': '25', '.calc-current-total': '290' });
+  await fill(page.locator(firstCompressor), { '.fault': '2', '.reason': 'synthetic reason' });
+  await page.locator(firstCompressor).locator('select').selectOption('运行');
+  await page.locator('.unit-block input[placeholder="停机原因"]').first().fill('separate detail');
+  const comp = page.locator('.compressor-table').locator('..').locator('..');
+  await comp.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
+  assert.equal(await comp.locator('.compressor-row').count(), 3);
+  assert.equal(await page.locator(firstCompressor).locator('select').inputValue(), '运行');
+  assert.equal(await page.locator(firstCompressor).locator('[disabled]').inputValue(), '168');
+  assert.deepEqual(await values(page.locator(firstCompressor).locator('input:not([disabled])')), Array(6).fill(''));
+  assert.deepEqual(await values(page.locator(firstCompCalc).locator('input:not(.calc-offset)')), Array(6).fill(''));
+  assert.match(await page.locator('#compressorValidation').innerText(), /符合要求/);
+  assert.equal(await page.locator('.unit-block input[placeholder="停机原因"]').first().inputValue(), 'separate detail');
+
+  await nav(page, 'runtime');
+  const air = page.locator('#airCompressorCard'), gen = page.locator('#generatorCard');
+  const diesel = gen.locator('tr[data-unit="柴油发电机"]');
+  await page.locator('#toggleAirCalc').click();
+  await page.locator(airA).locator('.air-unit').selectOption('second');
+  await fill(page.locator(airA), { '.air-prev': '10', '.air-current': '43200' });
+  await page.locator('#toggleGeneratorCalc').click();
+  await fill(page.locator(firstGenCalc), { '.gen-prev': '5', '.gen-current': '15' });
+  await fill(diesel, { '.gen-hours': '200', '.gen-total': '300', '[placeholder="可不填"]': 'synthetic reason' });
+  await page.locator('#generatorFaultCard tbody input:not([type])').first().fill('separate fault');
+  assert.match(await page.locator('#genRemain').innerText(), /已超过上限 40 h/);
+  await air.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
+  assert.equal(await page.locator(airA).locator('.air-unit').inputValue(), 'second');
+  assert.deepEqual(await values(air.locator('input:not(.air-offset)')), Array(10).fill(''));
+  assert.equal(await diesel.locator('.gen-hours').inputValue(), '200');
+  await gen.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
+  assert.equal(await gen.locator('tbody tr').count(), 4);
+  assert.equal(await page.locator('#generatorFaultCard tbody tr').count(), 4);
+  assert.equal(await page.locator('#generatorFaultCard tbody input:not([type])').first().inputValue(), 'separate fault');
+  assert.ok((await values(gen.locator('input:not(.gen-offset)'))).every(value => value === ''));
+  assert.equal(await page.locator('#genTotal').innerText(), '0 h');
+  assert.equal(await page.locator('#genRemain').innerText(), '距离上限还剩 170 h');
+  assert.ok((await page.locator('#preview-5 tbody tr td:nth-child(3)').allTextContents()).every(value => value === ''));
+  // Other calculation inputs and a refreshed time offset must not resurrect cleared results.
+  await page.locator(airA).locator('.air-current').fill('3600');
+  await nav(page, 'compressor');
+  await page.locator('#refreshTimeOffset').click();
+  assert.equal(await page.locator(firstCompressor).locator('.total').inputValue(), '');
+  assert.ok((await values(gen.locator('input:not(.gen-offset)'))).every(value => value === ''));
+  const collected = await page.evaluate(() => collectData());
+  assert.equal(collected.compressors[0].run, '');
+  assert.ok(collected.generators.every(row => row.week === '' && row.total === ''));
+});
+
+browserTest('leak zero action updates counters and preview without changing detail', async page => {
+  await nav(page, 'station');
+  const leak = page.locator('#leakCard');
+  const fields = await leak.locator('tbody input').all();
+  const drain = page.locator('#drainCount');
+  await drain.fill('18');
+  await fields[0].fill('2026-08-12');
+  await fields[1].fill('synthetic leak');
+  await fields[2].fill('synthetic result');
+  for (const field of fields.slice(3)) await field.fill('42');
+  await fill(leak, { '#leakFound': '1', '#leakDone': '2', '#leakPending': '3' });
+  await leak.getByRole('button', {name: '一键全 0'}).click();
+  assert.deepEqual(await values(leak.locator('tbody input')), ['2026-08-12', 'synthetic leak', 'synthetic result', ...Array(6).fill('0')]);
+  assert.deepEqual(await values(leak.locator('.sentence-editor input')), ['0', '0', '0']);
+  assert.equal(await drain.inputValue(), '18');
+  assert.match(await page.locator('#preview-2 .preview-body').textContent(), /发现漏点0处，处理完成0处，待处理0处/);
+  assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic result/);
+});
+
+browserTest('drain zero action updates count, measures and preview without changing detail', async page => {
+  await nav(page, 'station');
+  const drain = page.locator('#drainCard');
+  await fill(drain, { '#drainCount': '8', '#drainSegment': 'synthetic segment', '#drainDate': '2026-08-15', '#drainDescription': 'synthetic description' });
+  for (const field of await drain.locator('.drain-grid input').all()) await field.fill('7.5');
+  await page.locator('#leakFound').fill('15');
+  await drain.getByRole('button', {name: '一键全 0'}).click();
+  assert.deepEqual(await values(drain.locator('#drainSegment,#drainDate,#drainDescription')), ['synthetic segment', '2026-08-15', 'synthetic description']);
+  assert.deepEqual(await values(drain.locator('#drainCount,.drain-grid input')), Array(9).fill('0'));
+  assert.equal(await page.locator('#leakFound').inputValue(), '15');
+  assert.match(await page.locator('#preview-2 .preview-body').textContent(), /排污作业0次/);
+  assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic segment/);
+});
+
+browserTest('unsupported add/carry actions are gone and each fixed stop row still supports clearing', async page => {
+  await nav(page, 'compressor');
+  assert.equal(await page.getByRole('button', {name: /添加记录/}).count(), 0);
+  const rows = page.locator('.unit-block');
+  assert.equal(await rows.count(), 3);
+  for (const row of await rows.all()) assert.equal(await row.locator('.mini-row').count(), 1);
+  await rows.nth(1).locator('input[type=date]').fill('2026-08-12');
+  await rows.nth(1).getByRole('button', {name: '一键全空', exact: true}).click();
+  assert.deepEqual(await values(rows.nth(1).locator('input')), Array(4).fill(''));
+  await nav(page, 'station');
+  assert.equal(await page.getByRole('button', {name: '沿用上一期', exact: true}).count(), 0);
+  assert.equal(await page.locator('#drainCard .drain-grid input').count(), 8);
+});

@@ -318,18 +318,6 @@
     lines.forEach((line, i) => setParagraph(paragraphs[i], line));
   }
 
-  function reportPeriod(year, issue) {
-    const utc = (y, m, d) => { const result = new Date(0); result.setUTCFullYear(y, m, d); return result; };
-    requireThat(Number.isInteger(year) && year >= 1000 && year <= 9999, '年份无效');
-    requireThat(Number.isInteger(issue) && issue >= 1 && issue <= 53, '期数无效');
-    const jan4 = utc(year, 0, 4);
-    const sunday = jan4.getUTCDate() - (jan4.getUTCDay() + 6) % 7 - 1 + (issue - 1) * 7;
-    const start = utc(year, 0, sunday), end = utc(year, 0, sunday + 6);
-    requireThat(utc(year, 0, sunday + 4).getUTCFullYear() === year && end.getUTCFullYear() <= 9999, '此年份没有该期数');
-    const label = date => `${date.getUTCFullYear()}年${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
-    const iso = date => date.toISOString().slice(0, 10);
-    return {end: iso(end), label: `（${label(start)}～${label(end)}）`};
-  }
 
   function replaceWhiteShading(body) {
     // Match the official local exporter: clear only the master’s stray white fills.
@@ -492,8 +480,8 @@
 
   async function exportDocx(bytes, data) {
     requireThat(data && typeof data === 'object' && !Array.isArray(data), '缺少周报数据');
-    const year = Number(data.year), issue = Number(data.issue);
-    const period = reportPeriod(year, issue);
+    const period = window.ReportDates.period(data.year, data.issue);
+    const {year, issue} = period;
     const pkg = await openPackage(bytes);
     const {body} = pkg;
     const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding} = templateLayout(pkg);
@@ -508,7 +496,7 @@
       }
     }
     setParagraph(cover, `${year}年 第${issue}期`);
-    setParagraph(coverDates, period.label);
+    setParagraph(coverDates, period.wordLabel);
     const rawDate = String(value(data, 'sign_date', period.end));
     setParagraph(signDate, rawDate.replace(/^(\d{4})-0?(\d{1,2})-0?(\d{1,2})$/, (_, y, m, d) => `${y}-${Number(m)}-${Number(d)}`));
     const signatureGap = paragraphText(sign).match(/([^\S\r\n]+)签发[：:]/)?.[1] || '                                 ';
@@ -545,9 +533,8 @@
     const faultKeys = ['datetime', 'reason', 'result', 'remark'];
     put(3, 0, 8, `${year}年累计`);
     compressors.forEach((unit, i) => {
-      const byRow = compressorInput[i];
-      const item = unitData(compressorInput, unit) ?? (compressors.includes(byRow?.unit) ? undefined : byRow);
-      row(0, i + 2, [station, unit, value(item, 'status', '运行'), '168', magnitude(item, 'fault'), magnitude(item, 'plan'), magnitude(item, 'run'), magnitude(item, 'total', ''), magnitude(item, 'since_fault', ''), i === 1 ? '' : value(item, 'reason')]);
+      const item = unitData(compressorInput, unit) ?? unitData(compressorInput, genericUnits[i]);
+      row(0, i + 2, [station, unit, value(item, 'status', '运行'), '168', magnitude(item, 'fault'), magnitude(item, 'plan'), magnitude(item, 'run', ''), magnitude(item, 'total', ''), magnitude(item, 'since_fault', ''), value(item, 'reason')]);
       const stops = data.normal_stops?.[unit] ?? data.normal_stops?.[genericUnits[i]];
       for (let j = 0; j < 2; j++) ['date', 'stop', 'start', 'reason'].forEach((key, col) => put(1, (i === 2 ? 6 : 2) + j, (i === 1 ? 4 : 0) + col, value(stops?.[j], key)));
     });
@@ -573,9 +560,10 @@
     row(5, 1, [stationLabel, value(data, 'coordination')]);
     row(6, 1, [stationLabel, `空压机A机累计运行${magnitude(data, 'air_a', '')}小时；\n空压机B机累计运行${magnitude(data, 'air_b', '')}小时；`]);
     generators.forEach((unit, i) => {
-      const item = unitData(data.generators, unit);
-      row(7, i + 2, [unit, value(item, 'status', '备用'), magnitude(item, 'week'), magnitude(item, 'total', ''), value(item, 'reason')]);
-      row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit], key))]);
+      const normalized = unit.replace(/\s+/g, '').replace(/＃/g, '#');
+      const item = unitData(data.generators, unit) ?? unitData(data.generators, normalized);
+      row(7, i + 2, [unit, value(item, 'status', '备用'), magnitude(item, 'week', ''), magnitude(item, 'total', ''), value(item, 'reason')]);
+      row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[normalized], key))]);
     });
     row(9, 1, [stationLabel, `本周地温检测的最高值：${magnitude(data, 'temp_high', '')}℃\n本周地温检测的最低值：${magnitude(data, 'temp_low', '')}℃`]);
     row(10, 1, ['1', stationLabel, ...Array.from({length: 6}, (_, i) => `${rounded(data.rates?.[i] ?? 100)}%`)]);

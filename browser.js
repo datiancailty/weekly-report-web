@@ -1,6 +1,7 @@
 'use strict';
 (() => {
   const DAY=86400000, HOUR=3600000, BUKHARA=5*HOUR;
+  const MIN_YEAR=2000, MAX_YEAR=2099;
   const el=id=>document.getElementById(id);
   const iso=d=>d.toISOString().slice(0,10);
   const cn=d=>`${d.getUTCFullYear()}年${d.getUTCMonth()+1}月${d.getUTCDate()}日`;
@@ -8,18 +9,43 @@
     const jan4=Date.UTC(year,0,4), day=new Date(jan4).getUTCDay();
     return jan4-((day+6)%7)*DAY;
   }
-  function period(year,issue) {
-    if(!Number.isInteger(year)||year<2000||year>2099||!Number.isInteger(issue)||issue<1||issue>(weekOne(year+1)-weekOne(year))/(7*DAY)) throw new Error('请输入有效的年份和期数');
-    const start=new Date(weekOne(year)+(7*(issue-1)-1)*DAY), end=new Date(+start+6*DAY);
-    return {year,issue,start:iso(start),end:iso(end),label:`${cn(start)} ～ ${cn(end)}`};
+  const integer=value=>typeof value==='string'&&/^\d+$/.test(value.trim())?Number(value):value;
+  function issueCount(year) {
+    year=integer(year);
+    if(!Number.isInteger(year)||year<MIN_YEAR||year>MAX_YEAR)throw new Error(`请选择 ${MIN_YEAR} 至 ${MAX_YEAR} 年`);
+    return (weekOne(year+1)-weekOne(year))/(7*DAY);
   }
-  function offset(now=new Date()) {
+  function period(year,issue) {
+    year=integer(year);issue=integer(issue);
+    const count=issueCount(year);
+    if(!Number.isInteger(issue)||issue<1||issue>count)throw new Error(`${year} 年只有 ${count} 期，请输入 1 至 ${count} 的整数`);
+    const start=new Date(weekOne(year)+(7*(issue-1)-1)*DAY), end=new Date(+start+6*DAY);
+    return {year,issue,start:iso(start),end:iso(end),label:`${cn(start)} ～ ${cn(end)}`,wordLabel:`（${cn(start)}～${cn(end)}）`};
+  }
+  function nextPeriod(year,issue) {
+    const current=period(year,issue);
+    if(current.issue<issueCount(current.year))return period(current.year,current.issue+1);
+    if(current.year===MAX_YEAR)throw new Error(`已到 ${MAX_YEAR} 年最后一期，无法新建下一期`);
+    return period(current.year+1,1);
+  }
+  function currentPeriod() {
+    const today=new Date(Date.now()+BUKHARA);
+    const day=Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate());
+    const sunday=day-today.getUTCDay()*DAY;
+    // ISO week-year is determined by Thursday; report weeks start one day earlier.
+    const year=new Date(sunday+4*DAY).getUTCFullYear();
+    if(year<MIN_YEAR||year>MAX_YEAR)return null;
+    return period(year,(sunday+DAY-weekOne(year))/(7*DAY)+1);
+  }
+  function offset(now=new Date(), selected=null) {
     const t=+now, shifted=new Date(t+BUKHARA), day=shifted.getUTCDay();
     let end=Date.UTC(shifted.getUTCFullYear(),shifted.getUTCMonth(),shifted.getUTCDate()+(6-day),12)-BUKHARA;
-    if(end<t)end+=7*DAY;
-    return {now:now.toISOString(),period_start:new Date(end-7*DAY).toISOString(),period_end:new Date(end).toISOString(),remaining_hours:(end-t)/HOUR};
+    if(selected)end=Date.parse(`${selected.end}T12:00:00+05:00`);
+    else if(end<t)end+=7*DAY;
+    const outside=t<end-7*DAY||t>end;
+    return {now:now.toISOString(),period_start:new Date(end-7*DAY).toISOString(),period_end:new Date(end).toISOString(),remaining_hours:outside?0:(end-t)/HOUR,outside,year:selected?.year,issue:selected?.issue};
   }
-  let template=null, stationName='';
+  let template=null, stationName='', templateBinding=null, deviceBinding=null, templatePending=false, stateVersion=0;
   const genericUnits=['机组01','机组02','机组03'];
   let unitNames=[...genericUnits];
   const TRAINING='继续对新入职员工按计划进行培训。';
@@ -54,6 +80,28 @@
       if(label)label.textContent=unitNames[i];
     });
   }
+  function identity(info) {
+    const station=safeName(info?.station).replace(/站$/,'').trim();
+    const units=Array.isArray(info?.compressor_ids)?info.compressor_ids.map(s=>safeName(s,32)):[];
+    if(!station||units.length!==3||units.some(s=>!s)||new Set(units).size!==3)throw new Error('无法确认文件的站场及三台压缩机编号');
+    return {station,compressor_ids:units};
+  }
+  function sameDevices(a,b) {
+    return a.station===b.station&&a.compressor_ids.every((id,i)=>id===b.compressor_ids[i]);
+  }
+  function assertDevices(candidate) {
+    if(deviceBinding&&!sameDevices(deviceBinding,candidate))throw new Error('站场或机组编号/顺序不匹配；原有读数未更改');
+    if(stationName&&stationName.replace(/站$/,'').trim()!==candidate.station)throw new Error('当前站场与所选文件不一致；请核对文件');
+  }
+  function bindDevices(candidate) {
+    deviceBinding=candidate;
+    setStation(candidate.station);setUnits(candidate.compressor_ids);
+  }
+  function bindPrevious(info) {
+    if(templatePending)throw new Error('请等模板校验完成后再导入');
+    const candidate=identity(info);
+    assertDevices(candidate);bindDevices(candidate);stateVersion++;
+  }
   async function readWord(file) {
     if(!file||!/\.docx$/i.test(file.name))throw new Error('请选择 .docx 文件；旧 .doc 请先在 WPS 转存');
     if(file.size>25*1024*1024)throw new Error('Word 文件请控制在 25 MB 以内');
@@ -66,28 +114,53 @@
   }
   function fields(){return [...document.querySelectorAll('main input:not([type=file]),main select,main textarea:not(#promptText)')];}
   function fieldKey(field,i){return field.id||`${field.tagName}:${i}`;}
-  function saveDraft(image) {
+  function saveDraft(image, time_offset, import_source, derived_rows) {
     const values=Object.fromEntries(fields().map((field,i)=>[fieldKey(field,i),field.value]));
-    download(new Blob([JSON.stringify({format:'weekly-report-web-v1',values,unitNames,image})],{type:'application/json;charset=utf-8'}),'周报草稿.json');
+    period(Number(values.reportYear),Number(values.reportIssue));
+    download(new Blob([JSON.stringify({format:'weekly-report-web-v2',values,image,time_offset,import_source,derived_rows,devices:deviceBinding,template_sha256:templateBinding?.sha256})],{type:'application/json;charset=utf-8'}),'周报草稿.json');
   }
   function goodImage(url){return typeof url==='string'&&/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(url)&&url.length<=12*1024*1024;}
-  async function restore(file,callbacks) {
+  async function restore(file,callbacks,isCurrent) {
     if(file.size>14*1024*1024)throw new Error('草稿文件过大');
-    const draft=JSON.parse(await file.text());
-    if(draft?.format!=='weekly-report-web-v1'||!draft.values||typeof draft.values!=='object')throw new Error('请选择本网页版下载的 JSON 草稿');
+    const raw=await file.text();
+    if(!isCurrent())return null;
+    const draft=JSON.parse(raw);
+    const legacy=draft?.format==='weekly-report-web-v1';
+    if((!legacy&&draft?.format!=='weekly-report-web-v2')||!draft.values||typeof draft.values!=='object'||Array.isArray(draft.values))throw new Error('请选择本网页版下载的 JSON 草稿');
+    if(templatePending)throw new Error('请等模板校验完成后再恢复草稿');
+    const selected=period(Number(draft.values.reportYear),Number(draft.values.reportIssue));
+    let savedDevices=draft.devices?identity(draft.devices):null;
+    if(legacy&&draft.values.stationName&&Array.isArray(draft.unitNames)&&draft.unitNames.some((id,i)=>id!==genericUnits[i]))savedDevices=identity({station:draft.values.stationName,compressor_ids:draft.unitNames});
+    const sha256=draft.template_sha256;
+    if(sha256!==undefined&&(!savedDevices||typeof sha256!=='string'||!(/^[a-f0-9]{64}$/).test(sha256)))throw new Error('草稿中的模板指纹无效');
+    let snapshot=null;
+    if(draft.time_offset!=null){
+      const {now,year,issue}=draft.time_offset;
+      if(typeof now!=='string'||!Number.isFinite(Date.parse(now))||year!==selected.year||issue!==selected.issue)throw new Error('草稿的补时时间与期次不匹配');
+      snapshot=offset(new Date(now),selected);
+    }
+    const source=draft.import_source;
+    if(source!=null&&(!safeName(source.filename,255)||typeof source.sha256!=='string'||!(/^[a-f0-9]{64}$/).test(source.sha256)||typeof source.imported_at!=='string'||!Number.isFinite(Date.parse(source.imported_at))))throw new Error('草稿的导入来源无效');
+    const keep=template&&savedDevices&&templateBinding&&sameDevices(savedDevices,templateBinding)&&(!sha256||sha256===templateBinding.sha256);
+    stateVersion++;
+    if(!keep){template=null;templateBinding=sha256?{...savedDevices,sha256}:null;el('webTemplate').value='';el('templateStatus').textContent='请选择与草稿一致的原始 WPS 模板';}
+    deviceBinding=savedDevices;
     fields().forEach((field,i)=>{
       const key=fieldKey(field,i), val=Object.hasOwn(draft.values,key)?draft.values[key]:undefined;
-      if(typeof val==='string'&&val.length<=2000000)field.value=val;
+      if(field.id!=='reportPeriod')field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
     });
-    setStation(el('stationName').value); setUnits(Array.isArray(draft.unitNames)?draft.unitNames:null);
+    if(savedDevices)bindDevices(savedDevices);else{setStation(el('stationName').value);setUnits(null);}
     el('nextWork').value=withTraining(el('nextWork').value);
     callbacks.onImage(goodImage(draft.image)?draft.image:'');
-    await callbacks.updatePeriod(false); callbacks.recalc(); callbacks.renderPreviews();
+    await callbacks.updatePeriod(false);callbacks.onRestore(snapshot,source??null,draft.derived_rows,legacy);callbacks.renderPreviews();
+    return {legacy,ready:!!keep};
   }
   async function request(path,payload) {
     if(path==='/api/period')return period(payload.year,payload.issue);
     if(path==='/api/export'){
-      if(!template)throw new Error('请先在「00 基本信息」选择原 WPS .docx 模板');
+      period(payload.year,payload.issue);
+      if(templatePending||!template)throw new Error('请先在「00 基本信息」选择并校验原 WPS .docx 模板');
+      if(!deviceBinding||!sameDevices(deviceBinding,templateBinding)||el('stationName').value!==stationName)throw new Error('请核对站场及机组与模板是否一致');
       const prefix=el('reportPrefix').value.trim();
       if(prefix&&!/^\d{1,8}$/.test(prefix))throw new Error('文件编号前缀只能填写 1 至 8 位数字');
       const out=await window.ReportWord.exportDocx(template,{...payload,station:stationName,compressors:payload.compressors.map((r,i)=>({...r,unit:unitNames[i]})),compressor_fault:{...payload.compressor_fault,unit:unitNames[genericUnits.indexOf(payload.compressor_fault.unit)]||payload.compressor_fault.unit},next_work:withTraining(payload.next_work)});
@@ -97,33 +170,46 @@
     throw new Error('网页版不支持该操作');
   }
   function init(callbacks) {
-    const today=new Date(Date.now()+BUKHARA), y=today.getUTCFullYear();
-    const day=Date.UTC(y,today.getUTCMonth(),today.getUTCDate()), next=day+(6-today.getUTCDay())*DAY;
-    const year=new Date(next-2*DAY).getUTCFullYear(), issue=Math.floor((next-weekOne(year))/(7*DAY))+1;
-    for(let n=2000;n<=2099;n++)el('reportYear').add(new Option(`${n} 年`,n));
-    el('reportYear').value=year; el('reportIssue').value=issue;
+    const current=currentPeriod();
+    for(let n=MIN_YEAR;n<=MAX_YEAR;n++)el('reportYear').add(new Option(`${n} 年`,n));
+    el('reportYear').value=current?.year??'';el('reportIssue').value=current?.issue??'';
     el('promptText').value=prompt; el('nextWork').value=withTraining('');
     document.querySelectorAll('.unit-block').forEach((block,i)=>{block.dataset.webUnit=genericUnits[i];});
-    el('stationName').addEventListener('change',()=>{setStation(el('stationName').value);callbacks.renderPreviews();});
+    el('stationName').addEventListener('change',()=>{
+      if(deviceBinding){el('stationName').value=deviceBinding.station;callbacks.toast('站场已绑定所选文件；如需换站场，请保存草稿后开启新页面');}
+      else setStation(el('stationName').value);
+      callbacks.renderPreviews();
+    });
 
     el('webTemplate').addEventListener('change',async e=>{
       const input=e.currentTarget, status=el('templateStatus'), file=input.files[0];
       if(!file)return;
-      template=null; status.textContent='正在浏览器中校验…';
+      const version=++stateVersion;
+      templatePending=true; status.textContent='正在浏览器中校验…';
       try{
         const bytes=await readWord(file), info=await window.ReportWord.inspectTemplate(bytes);
-        if(input.files[0]!==file)return;
-        template=bytes; if(info.station&&!stationName)setStation(info.station); if(info.compressor_ids)setUnits(info.compressor_ids);
+        const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+        const candidate={...identity(info),sha256};
+        if(input.files[0]!==file||version!==stateVersion)return;
+        assertDevices(candidate);
+        if(templateBinding&&templateBinding.sha256!==candidate.sha256)throw new Error('与原模板指纹不一致。请选回原文件；如确需换模板，请保存草稿后开启新页面');
+        if(!deviceBinding&&unboundReadings()&&!window.confirm(`已有填写内容，请确认读数确属 ${candidate.station}站（${candidate.compressor_ids.join('、')}）。是否绑定？`))throw new Error('已取消绑定，原有内容未更改');
+        template=bytes;templateBinding=candidate;bindDevices(candidate);
         status.textContent=`已就绪：${file.name}`; callbacks.renderPreviews();
-      }catch(err){if(input.files[0]===file){input.value='';status.textContent='模板不可用：'+err.message;callbacks.toast(err.message);}}
+      }catch(err){if(input.files[0]===file&&version===stateVersion){input.value='';status.textContent=(template?'仍使用原模板；':'')+'未采用：'+err.message;callbacks.toast(err.message);}}
+      finally{if(version===stateVersion)templatePending=false;}
     });
     el('webDraft').addEventListener('change',async e=>{
       const input=e.currentTarget, file=input.files[0]; if(!file)return;
-      try{await restore(file,callbacks); callbacks.toast('草稿已恢复；模板仍需手动选择');}
-      catch(err){callbacks.toast('恢复失败：'+err.message);} finally{input.value='';}
+      const version=stateVersion, isCurrent=()=>input.files[0]===file&&stateVersion===version;
+      try{const d=await restore(file,callbacks,isCurrent); if(d)callbacks.toast(d.legacy?'旧草稿已恢复，数值原样保留；请核对补时与模板':`草稿已恢复${d.ready?'':'；请选择原 WPS 模板'}`);}
+      catch(err){if(isCurrent())callbacks.toast('恢复失败：'+err.message);} finally{if(input.files[0]===file)input.value='';}
     });
     callbacks.updatePeriod(); callbacks.refreshTimeOffset(); callbacks.renderPreviews();
   }
-  window.ReportDates={period,offset};
-  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,setStation,setUnits,station:()=>stationName,unit:id=>unitNames[genericUnits.indexOf(id)]||id};
+  window.ReportDates={period,nextPeriod,issueCount,offset};
+  function unboundReadings(){
+    return [...document.querySelectorAll('#page-compressor input,#page-runtime input,#page-compressor textarea,#page-runtime textarea')].some(f=>!f.readOnly&&f.value!==f.defaultValue&&f.value!=='');
+  }
+  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,stateVersion:()=>stateVersion,station:()=>stationName,unit:id=>unitNames[genericUnits.indexOf(id)]||id};
 })();
