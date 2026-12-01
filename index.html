@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>站场生产运行周报助手 · 网页版</title>
+  <link rel="stylesheet" href="styles.css?v=web-1" />
+</head>
+<body>
+  <div class="prototype-badge">网页版 · 文件不上传</div>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">W3</div>
+        <div><strong>周报助手</strong><span>站场</span></div>
+      </div>
+      <button class="new-report">＋ 新建下一期周报</button>
+      <nav id="nav">
+        <p>周报填写</p>
+        <button class="nav-item active" data-page="basic"><span>00</span>基本信息<i>已填写</i></button>
+        <button class="nav-item" data-page="compressor"><span>01</span>压缩机组<i>3 项</i></button>
+        <button class="nav-item" data-page="station"><span>02</span>检漏、排污与协调<i>2 项</i></button>
+        <button class="nav-item" data-page="runtime"><span>03</span>空压机与发电机<i>待完善</i></button>
+        <button class="nav-item" data-page="stats"><span>04</span>检测与设备统计<i>默认值</i></button>
+        <button class="nav-item" data-page="work"><span>05</span>重点工作与附件<i>4 项</i></button>
+      </nav>
+      <div class="sidebar-footer">
+        <div><span>本期完成度</span><strong id="progressText">18%</strong></div>
+        <div class="progress"><b style="width:18%"></b></div>
+        <small>关闭页面前，请下载草稿备份</small>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div>
+          <div class="crumb">生产运行周报 / <span id="crumb">基本信息</span></div>
+          <h1 id="pageTitle">生产运行周报</h1>
+          <p id="pageSubtitle"></p>
+        </div>
+        <div class="top-actions">
+          <button class="btn secondary">下载草稿</button>
+          <button class="btn primary" id="previewBtn">预览 Word 版式</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="page active" id="page-basic">
+          <div class="hero-card">
+            <div>
+              <span class="eyebrow">当前编辑</span>
+              <h2>站场生产运行周报</h2>
+              <p>先确认期数、统计周期与签发人，其余内容可按左侧模块逐项填写。</p>
+            </div>
+            <div class="period-card">
+              <span>报告周期</span><strong>7 天</strong><small>每期 7 天</small>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <article class="card">
+              <div class="card-head"><div><span class="step">基础</span><h3>报告时间</h3></div><span class="status ok">自动推算</span></div>
+              <div class="form-grid three">
+                <label>年份<select id="reportYear"></select></label>
+                <label>期数<input id="reportIssue" type="number" min="1" max="53" /></label>
+                <label>统计周期<input id="reportPeriod" readonly /></label>
+              </div>
+              <div class="info-line"><span>i</span>选择年份和期数后，将按每 7 天一期自动推算日期。</div>
+            </article>
+            <article class="card">
+              <div class="card-head"><div><span class="step">签发</span><h3>编制与签发</h3></div><span class="status">首页右下角</span></div>
+              <div class="form-grid two-col">
+                <label>站场名称<input id="stationName" placeholder="选择模板后自动读取" maxlength="50" /></label>
+                <label>编制人<input id="preparedBy" placeholder="请输入姓名" /></label>
+                <label>签发人<input id="signedBy" placeholder="请输入签发人"></label>
+                <label>文件编号前缀<input id="reportPrefix" placeholder="按单位惯例填写，可留空" inputmode="numeric" maxlength="8"></label>
+              </div>
+              <label class="date-label">签发日期<input id="signDate" type="date" /></label>
+            </article>
+          </div>
+
+          <article class="card import-card privacy-card">
+            <div class="import-icon">W</div>
+            <div><h3>网页版与隐私</h3><p>网页公开，不包含任何真实资料。选择的文档、照片和表单内容只在当前浏览器处理，不上传。草稿请下载 JSON 留存；关闭网页会清空未下载的内容。使用 ChatGPT 辅助时，请先确认工作记录允许外发。</p></div>
+            <span class="status ok">浏览器内处理</span>
+          </article>
+          <article class="card import-card source-card">
+            <div class="import-icon">↥</div>
+            <div><h3>导入上一期真实周报</h3><p>在浏览器读取选中的上一期 .docx，带入压缩机运行表及空压机、发电机上次累计。旧 .doc 请先在 WPS 另存为 .docx，或继续使用本机版。</p><small id="importSource">尚未选择上一期周报</small></div>
+            <label class="btn secondary file-button">选择往期 Word<input id="previousReportInput" type="file" accept=".docx"></label>
+          </article>
+          <article class="card import-card source-card"><div class="import-icon">W</div><div><h3>选择本机 Word 模板</h3><p>选择原 WPS 转存的 .docx 模板。网页不预装模板，选中的文件不会上传；重新打开网页要重新选择。</p><small id="templateStatus">尚未选择模板</small></div><label class="btn secondary file-button">选择 .docx 模板<input id="webTemplate" type="file" accept=".docx"></label></article>
+          <article class="card import-card source-card"><div class="import-icon">↥</div><div><h3>恢复网页版草稿</h3><p>选择之前由网页版下载的草稿文件。原本机版的草稿不会自动同步。</p></div><label class="btn secondary file-button">打开 JSON 草稿<input id="webDraft" type="file" accept=".json"></label></article>
+          <div class="next-bar"><span><b>下一步：</b>填写压缩机组运行情况</span><button class="btn primary go" data-go="compressor">继续填写 →</button></div>
+        </section>
+
+        <section class="page" id="page-compressor">
+          <div class="section-intro"><div><span class="eyebrow">第 1 部分</span><h2>压缩机组运行情况简析</h2><p>运行时间按布哈拉时区本周六12:00自动补时，再写入固定表格。故障、计划和运行时间允许同时为0。</p></div><span class="rule-chip">每台本周运行时间 ≤ 170 h</span></div>
+          <article class="card table-card">
+            <div class="card-head"><div><h3>压缩机组运行情况统计表</h3><p>点击右侧按钮填写上次值和当前读数；“本周、总累计、距上次故障”自动计算。</p></div><button class="btn secondary small calc-toggle" id="toggleCompressorCalc" type="button">展开《累计时间计算》⌄</button></div>
+            <div class="table-scroll"><table class="data-table compressor-table">
+              <thead><tr><th>站场</th><th>机组</th><th>运行状态</th><th>考核期内总消逝时间(h)</th><th>故障停机检修时间(h)</th><th>计划停机维护保养时间(h)</th><th>运行时间（h）<small>本周</small></th><th>运行时间（h）<small>总累计</small></th><th>距上次故障停机的运行时间（h）</th><th>不备用的原因</th></tr></thead>
+              <tbody>
+                <tr class="compressor-row" data-unit="机组01"><td>站场</td><td><b>机组01</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+                <tr class="compressor-row" data-unit="机组02"><td>站场</td><td><b>机组02</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+                <tr class="compressor-row" data-unit="机组03"><td>站场</td><td><b>机组03</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+              </tbody>
+            </table></div>
+            <div class="calc-panel" id="compressorCalcPanel" hidden>
+              <div class="time-offset-banner"><div><b>布哈拉时间补时</b><strong id="timeOffsetValue">正在读取…</strong><small id="timeOffsetDetail">读取布哈拉（GMT+5）现在时间到本周六12:00的时长</small></div><button class="skip-btn" id="refreshTimeOffset" type="button">重新读取时间</button></div>
+              <div class="calc-header"><span>机组</span><span>上次累计</span><span>当前累计（手填）</span><span>本机补时</span><span>本次累计</span><span>本周运行</span><span>上次距故障</span><span>本次距故障</span></div>
+              <div class="compressor-calc-row" data-unit="机组01"><b>机组01</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <div class="compressor-calc-row" data-unit="机组02"><b>机组02</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <div class="compressor-calc-row" data-unit="机组03"><b>机组03</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <p class="formula-note">计算：运行状态为“运行”时，本机补时＝现在至布哈拉本周六12:00；备用机补时＝0。本次累计＝当前累计＋本机补时；本周运行＝本次累计－上次累计；本次距故障＝上次距故障＋本周运行。</p>
+            </div>
+            <div class="validation ok" id="compressorValidation"><span>✓</span><div><b>单台时间符合要求</b><small>机组01、机组02、机组03每台的本周运行时间均不超过170h。</small></div></div>
+          </article>
+
+          <div class="grid two">
+            <article class="card compact-table"><div class="card-head"><div><h3>正常启停机统计</h3><p>无记录可按机组一键留空</p></div><button class="text-btn add-row">＋ 添加记录</button></div>
+              <div class="unit-block"><div class="unit-title"><b>机组01</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time" aria-label="停机时间"><input type="time" aria-label="启机时间"><input placeholder="停机原因"></div></div>
+              <div class="unit-block"><div class="unit-title"><b>机组02</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
+              <div class="unit-block"><div class="unit-title"><b>机组03</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
+            </article>
+            <article class="card compact-table"><div class="card-head"><div><h3>故障停机统计</h3><p>每个空格均可手动填写</p></div><button class="skip-btn all-clear">一键全空跳过</button></div>
+              <div class="field-stack"><label>机组<select><option>机组01</option><option>机组02</option><option>机组03</option></select></label><label>日期 / 时间<input type="datetime-local"></label><label>故障停机原因<textarea placeholder="请输入故障描述"></textarea></label><label>处理办法及结果<textarea placeholder="请输入处理过程和结果"></textarea></label><label>备注<input placeholder="可不填"></label></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="page" id="page-station">
+          <div class="section-intro"><div><span class="eyebrow">第 2–3 部分</span><h2>检漏、排污与协调事项</h2><p>正文数字和表格明细分开填写；需要变更时直接手动填写，也可以一键全部设为0。</p></div></div>
+          <div class="subtabs"><button class="active">检漏情况</button><button>排污情况</button><button>需协调解决的问题</button></div>
+          <article class="card mint-card" id="leakCard">
+            <div class="card-head"><div><h3>检漏情况</h3><p>输出正文预览</p></div><div class="quick-actions"><button class="btn small zero-action">一键全 0</button></div></div>
+            <div class="sentence-editor">本周发现漏点 <input id="leakFound" type="number"> 处，处理完成 <input id="leakDone" type="number"> 处，待处理 <input id="leakPending" type="number"> 处。</div>
+            <div class="table-scroll"><table class="report-table"><thead><tr><th>序号</th><th>发现日期</th><th>漏点及状态</th><th>处理时间、措施及结果</th><th>周发现</th><th>周处理</th><th>月发现</th><th>月处理</th><th>年发现</th><th>年处理</th></tr></thead><tbody><tr><td>1</td><td><input type="date"></td><td><input placeholder="可留空"></td><td><input placeholder="可留空"></td><td><input></td><td><input></td><td><input></td><td><input></td><td><input></td><td><input></td></tr></tbody></table></div>
+          </article>
+          <div class="grid two">
+            <article class="card" id="drainCard"><div class="card-head"><div><h3>排污情况</h3><p>原模板包含“作业明细”和“全线排污量统计”两部分，现已完整补齐</p></div><div class="quick-actions"><button class="skip-btn">沿用上一期</button><button class="skip-btn zero-action">一键全 0</button></div></div><div class="sentence-editor small-sentence">本周 站场进行排污作业 <input id="drainCount"> 次。</div><div class="field-stack"><div class="form-grid three"><label>管 段<input id="drainSegment" placeholder="可留空"></label><label>场站<input disabled></label><label>作业日期<input id="drainDate" type="date"></label></div><label>作业位置及描述<textarea id="drainDescription" placeholder="没有可留空"></textarea></label><h4 class="mini-title">全线排污量统计，液体m³、粉尘kg</h4><div class="drain-grid"><b>类别</b><b>本周</b><b>本月</b><b>本年</b><b>历年</b><span>液体 m³</span><input id="drainWeekLiquid"><input id="drainMonthLiquid"><input id="drainYearLiquid"><input id="drainHistoryLiquid"><span>粉尘 kg</span><input id="drainWeekDust"><input id="drainMonthDust"><input id="drainYearDust"><input id="drainHistoryDust"></div></div></article>
+            <article class="card"><div class="card-head"><div><h3>需要协调解决的问题</h3><p>表格始终输出；无内容时仅保留空白单元格</p></div><button class="skip-btn all-clear">一键跳过</button></div><label>站场<textarea id="coordination" class="large-text" placeholder="请输入需要协调解决的问题；没有时可点击一键跳过"></textarea></label><div class="empty-hint"><span>✓</span> 跳过后仍输出原模板表格</div></article>
+          </div>
+        </section>
+
+        <section class="page" id="page-runtime">
+          <div class="section-intro"><div><span class="eyebrow">第 4–5 部分</span><h2>空压机与燃气发电机组</h2><p>空压机按布哈拉周六12:00自动补时；发电机提供运行状态与时间总和校验。</p></div><span class="rule-chip amber">发电机本周运行时间合计 ≤ 170 h</span></div>
+          <article class="card" id="airCompressorCard"><div class="card-head"><div><h3>本周空压机运行时间统计</h3><p>运行时才补到布哈拉周六12:00；备用不补时。读数可选择小时或秒。</p></div><button class="btn secondary small calc-toggle" id="toggleAirCalc" type="button">展开累计时间计算⌄</button></div><div class="machine-cards"><label><span>A 机</span><input id="airA" class="calculated" readonly><small>Word固定输出小时</small></label><label><span>B 机</span><input id="airB" class="calculated" readonly><small>Word固定输出小时</small></label></div><div class="calc-panel" id="airCalcPanel" hidden><div class="calc-header air"><span>机组</span><span>状态</span><span>读数单位</span><span>上次累计(h)</span><span>当前读数（手填）</span><span>补时(h)</span><span>本次累计(h)</span><span>总计(h)</span></div><div class="air-calc-row" data-unit="A"><b>A机</b><select class="air-status"><option selected>运行</option><option>备用</option></select><select class="air-unit"><option value="hour" selected>小时</option><option value="second">秒</option></select><input class="air-prev" type="number" step="0.01" placeholder="上期小时"><input class="air-current" type="number" step="0.01" placeholder="当前读数"><input class="air-offset" readonly><input class="air-projected" readonly><input class="air-total" readonly></div><div class="air-calc-row" data-unit="B"><b>B机</b><select class="air-status"><option selected>运行</option><option>备用</option></select><select class="air-unit"><option value="hour" selected>小时</option><option value="second">秒</option></select><input class="air-prev" type="number" step="0.01" placeholder="上期小时"><input class="air-current" type="number" step="0.01" placeholder="当前读数"><input class="air-offset" readonly><input class="air-projected" readonly><input class="air-total" readonly></div><p class="formula-note">计算：状态为“运行”才增加布哈拉补时，“备用”补时为0；选择“秒”时，当前读数先÷3600并四舍五入为小时。Word中只输出整数小时，不输出状态和单位选择。</p></div></article>
+          <article class="card table-card" id="generatorCard"><div class="card-head"><div><h3>燃气发电机组</h3><p>1#/2#/3#按累计读数自动计算本周时间；柴油发电机保留手动填写。</p></div><button class="btn primary small calc-toggle" id="toggleGeneratorCalc" type="button">展开《累计时间计算》⌄</button></div>
+            <div class="table-scroll"><table class="data-table generator-table"><thead><tr><th>燃气发电机</th><th>运行状态</th><th>本周运行时间 (h)</th><th>总计 (h)</th><th>故障原因</th></tr></thead><tbody>
+              <tr data-unit="1#燃气发电机"><td><b>1# 燃气发电机</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input class="gen-hours calculated" readonly></td><td><input class="gen-total calculated" readonly></td><td><input placeholder="可不填"></td></tr>
+              <tr data-unit="2#燃气发电机"><td><b>2# 燃气发电机</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input class="gen-hours calculated" readonly></td><td><input class="gen-total calculated" readonly></td><td><input placeholder="可不填"></td></tr>
+              <tr data-unit="3#燃气发电机"><td><b>3# 燃气发电机</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input class="gen-hours calculated" readonly></td><td><input class="gen-total calculated" readonly></td><td><input placeholder="可不填"></td></tr>
+              <tr data-unit="柴油发电机"><td><b>柴油发电机</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input class="gen-hours"></td><td><input class="gen-total"></td><td><input placeholder="可不填"></td></tr>
+            </tbody></table></div>
+            <div class="calc-panel" id="generatorCalcPanel" hidden>
+              <div class="calc-header generator"><span>机组</span><span>上次累计</span><span>当前累计（手填）</span><span>补时</span><span>本次累计</span><span>本周运行</span><span>表格总累计</span></div>
+              <div class="generator-calc-row" data-unit="1#燃气发电机"><b>1#</b><input class="gen-prev" type="number" step="0.01" placeholder="上期总计"><input class="gen-current" type="number" step="0.01" placeholder="当前读数"><input class="gen-offset" readonly><input class="gen-projected" readonly><input class="gen-week" readonly><input class="gen-official-total" readonly></div>
+              <div class="generator-calc-row" data-unit="2#燃气发电机"><b>2#</b><input class="gen-prev" type="number" step="0.01" placeholder="上期总计"><input class="gen-current" type="number" step="0.01" placeholder="当前读数"><input class="gen-offset" readonly><input class="gen-projected" readonly><input class="gen-week" readonly><input class="gen-official-total" readonly></div>
+              <div class="generator-calc-row" data-unit="3#燃气发电机"><b>3#</b><input class="gen-prev" type="number" step="0.01" placeholder="上期总计"><input class="gen-current" type="number" step="0.01" placeholder="当前读数"><input class="gen-offset" readonly><input class="gen-projected" readonly><input class="gen-week" readonly><input class="gen-official-total" readonly></div>
+              <p class="formula-note">计算：本次累计＝当前累计＋补时；本周运行＝本次累计－上次累计；正式表格“总计”＝本次累计四舍五入后的整数。状态为备用时补时为0。</p>
+            </div>
+            <div class="sum-strip"><span>本周运行时间合计</span><strong id="genTotal">0 h</strong><em id="genRemain">距离上限还剩 170 h</em></div>
+          </article>
+          <article class="card" id="generatorFaultCard"><div class="card-head"><div><h3>发电机故障停机统计表</h3><p>四台机组为原模板固定行；无故障时保持空白，但整张表仍会输出</p></div><button class="skip-btn all-clear">一键全空</button></div><div class="table-scroll"><table class="data-table fixed-fault-table"><thead><tr><th>站场</th><th>机组</th><th>日期/时间</th><th>故障停机原因</th><th>处理办法及结果</th><th>备注</th></tr></thead><tbody><tr data-unit="1#燃气发电机"><td>站场</td><td>1#燃气发电机</td><td><input type="datetime-local"></td><td><input></td><td><input></td><td><input></td></tr><tr data-unit="2#燃气发电机"><td>站场</td><td>2#燃气发电机</td><td><input type="datetime-local"></td><td><input></td><td><input></td><td><input></td></tr><tr data-unit="3#燃气发电机"><td>站场</td><td>3#燃气发电机</td><td><input type="datetime-local"></td><td><input></td><td><input></td><td><input></td></tr><tr data-unit="柴油发电机"><td>站场</td><td>柴油发电机</td><td><input type="datetime-local"></td><td><input></td><td><input></td><td><input></td></tr></tbody></table></div></article>
+        </section>
+
+        <section class="page" id="page-stats">
+          <div class="section-intro"><div><span class="eyebrow">第 6–8 部分</span><h2>检测、设备统计与遗留问题</h2><p>地温和遗留问题手动输入；设备完好率默认 100%，需要时解锁修改。</p></div></div>
+          <div class="grid two">
+            <article class="card" id="temperatureCard"><div class="card-head"><div><h3>本周地温检测情况</h3><p>站场</p></div><span class="status">手动填入</span></div><div class="temperature-fields"><label>最高值<div><input id="tempHigh"><b>℃</b></div></label><div class="temp-line"><span></span></div><label>最低值<div><input id="tempLow"><b>℃</b></div></label></div></article>
+          </div>
+          <article class="card output-preview collapsed" id="preview-6"><div class="preview-title"><span>输出预览</span><h3>6　本周地温检测情况</h3><small>最终以WPS Word为准</small><button class="preview-toggle" type="button">展开预览⌄</button></div><div class="preview-body"></div></article>
+          <article class="card table-card"><div class="card-head"><div><h3>本周设备完好率统计表</h3><p>默认均为 100%，点击“手动修改”后可编辑</p></div><button class="btn secondary small" id="unlockRates">✎ 手动修改</button></div><div class="rate-grid">
+            <label>压缩机组可用率<input class="rate" value="100" disabled><span>%</span></label><label>电气设备<input class="rate" value="100" disabled><span>%</span></label><label>机械设备<input class="rate" value="100" disabled><span>%</span></label><label>通讯设备<input class="rate" value="100" disabled><span>%</span></label><label>计量设备<input class="rate" value="100" disabled><span>%</span></label><label>仪表自动化设备<input class="rate" value="100" disabled><span>%</span></label>
+          </div><div class="validation ok"><span>✓</span><div><b>当前全部设备指标为 100%</b><small>默认值将直接写入输出表格</small></div></div></article>
+          <article class="card" id="legacyCard"><div class="card-head"><div><h3>遗留问题</h3><p>手动填写，可留空</p></div><button class="skip-btn all-clear">清空</button></div><textarea id="legacyProblem" class="large-text"></textarea><small class="helper">该内容将原样进入周报表格。</small></article>
+        </section>
+
+        <section class="page" id="page-work">
+          <div class="section-intro"><div><span class="eyebrow">第 9–10 部分</span><h2>本周工作、下周安排与图片</h2><p>按 Word 模板中的两个分组填写本周工作，最后添加现场照片及说明。</p></div></div>
+          <article class="card work-card paste-work"><div class="card-head"><div><h3>9　本周重点完成工作</h3><p>把有用、没用的原始内容全部粘贴到上框，再使用免费网页版辅助整理</p></div><div class="quick-actions"><button class="btn secondary small" id="freeWebBtn">复制完整内容并打开免费网页版</button><button class="skip-btn" id="pasteAiResult">粘贴网页版结果</button><button class="skip-btn" id="clearWork">清空</button></div></div><div class="ai-privacy"><b>使用方式：</b><span id="aiStatus">按钮会一次复制“下方完整Prompt＋你的原始记录”，无需再手动拼接。</span></div><details class="prompt-panel"><summary>查看网页实际使用的完整 Prompt</summary><label>固定整理要求<textarea id="promptText" class="prompt-text" readonly></textarea></label><small>点击上方按钮时，会在这段要求后自动附上“以下是待筛选整理的原始记录”以及你粘贴的全部文字。</small></details><label>原始杂乱记录<textarea id="rawWorkText" class="work-big-text" placeholder="把聊天、通知和工作记录全部粘贴到这里。此框不会直接进入Word。"></textarea></label><label>整理后输出正文<textarea id="workText" class="work-big-text"></textarea></label><div class="format-guide"><b>推荐格式</b><code>关于xxx工作：站场已/按要求xxxx。</code><code>完成xxx。 / 处理xxx问题，xxxx。</code></div></article>
+          <div class="grid two">
+            <article class="card"><div class="card-head"><div><h3>10　下周重点工作安排</h3><p>优先读取本周未完成、待整改和继续推进事项；每期固定保留培训安排。</p></div><div class="quick-actions"><button class="btn secondary small" id="deriveNextWork">从本周未完成事项生成</button><button class="skip-btn" id="clearNextWork">清空</button></div></div><textarea id="nextWork" class="work-big-text next"></textarea><small class="helper">自动生成后请人工核对；程序不会把已经明确完成的事项继续带入下周。</small></article>
+            <article class="card attachment-card"><div class="card-head"><div><h3>现场图片与正文说明</h3><p>支持选择 1 张照片并填写说明</p></div></div><label class="upload-zone" id="uploadZone"><input id="imageInput" type="file" accept="image/jpeg,image/png"><div id="uploadPlaceholder"><span>＋</span><b>点击选择现场照片</b><small>JPG / PNG，建议横向图片</small></div><img id="imagePreview" alt="预览"></label><label>图片正文说明<textarea id="imageCaption" placeholder="请输入与图片对应的情况说明"></textarea></label></article>
+          </div>
+          <div class="next-bar final"><span><b>全部内容填写完成后</b><small>可预览生成后的 Word 排版，并检查空白项与累计时间。</small></span><button class="btn primary" id="bottomPreview">预览整份周报 →</button></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="vendor/jszip.min.js?v=3.10.1"></script>
+  <script src="browser.js?v=web-1"></script>
+  <script src="word.js?v=web-1"></script>
+  <script src="app.js?v=web-1"></script>
+</body>
+</html>
