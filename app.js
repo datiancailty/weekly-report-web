@@ -83,9 +83,13 @@ document.querySelectorAll('.zero-action').forEach(b=>b.addEventListener('click',
 document.querySelectorAll('.unit-block .skip-btn').forEach(b=>b.addEventListener('click',()=>{b.closest('.unit-block').querySelectorAll('input').forEach(i=>i.value='');toast(b.closest('.unit-title').querySelector('b').textContent+' 已留空；Word 中仍保留固定行')}));
 
 function checkCompressors(){
- const over=[...document.querySelectorAll('.compressor-row')].filter(r=>hasNumber(r.querySelector('.run').value)&&num(r.querySelector('.run').value)>170).map(r=>`${window.ReportBrowser.unit(r.dataset.unit)}=${fmt(r.querySelector('.run').value)}h`),box=el('compressorValidation');
- if(!over.length){box.className='validation ok';box.innerHTML='<span>✓</span><div><b>单台时间符合要求</b><small>各机组本周运行时间均不超过170h。</small></div>';return true}
- box.className='validation error';box.innerHTML='<span>!</span><div><b>单台本周运行时间超过170h</b><small></small></div>';box.querySelector('small').textContent=`${over.join('；')}，请检查对应机组读数。`;return false
+ const {error}=window.ReportWord.checkHours([...document.querySelectorAll('.compressor-row .run')].map(field=>field.value),'compressor'),box=el('compressorValidation');
+ box.className=`validation ${error?'error':'ok'}`;
+ box.innerHTML='<span></span><div><b></b><small></small></div>';
+ box.querySelector('span').textContent=error?'!':'✓';
+ box.querySelector('b').textContent=error?'压缩机时长校验未通过':'单台时间符合要求';
+ box.querySelector('small').textContent=error||'各机组本周运行时间均不超过 170 h。';
+ return !error;
 }
 function formatBukhara(iso){return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Samarkand',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(iso))}
 // Imported/restored official values without a current reading are not calculation outputs.
@@ -208,7 +212,14 @@ document.querySelectorAll('.runtime-clear').forEach(button=>button.addEventListe
  renderPreviews();
  toast('已清空本表的填写和计算值；保留固定行、状态及补时');
 }));
-function updateGen(){const total=[...document.querySelectorAll('.gen-hours')].reduce((s,i)=>s+num(i.value),0);el('genTotal').textContent=total+' h';const remain=el('genRemain');if(total<=170){remain.textContent='距离上限还剩 '+(170-total)+' h';remain.style.color='#25825e';return true}remain.textContent='已超过上限 '+(total-170)+' h，请检查';remain.style.color='#c24331';return false}
+function updateGen(){
+ const {error,total,wordTotal}=window.ReportWord.checkHours([...document.querySelectorAll('.gen-hours')].map(field=>field.value),'generator');
+ el('genTotal').textContent=`${total} h`;
+ const remain=el('genRemain');
+ remain.textContent=error||`Word 逐行取整合计 ${wordTotal} h（上限 170 h）`;
+ remain.style.color=error?'#c24331':'#25825e';
+ return !error;
+}
 document.querySelectorAll('.gen-hours').forEach(i=>i.addEventListener('input',updateGen));
 
 el('unlockRates').addEventListener('click',e=>{const fields=[...document.querySelectorAll('.rate')],unlock=fields[0].disabled;fields.forEach(i=>i.disabled=!unlock);e.currentTarget.textContent=unlock?'✓ 完成修改':'✎ 手动修改';toast(unlock?'完好率已解锁，可手动修改':'已锁定当前完好率')});
@@ -216,7 +227,7 @@ const imageInput=el('imageInput'),imagePreview=el('imagePreview'),uploadPlacehol
 
 document.querySelectorAll('.subtabs button').forEach((b,index)=>b.addEventListener('click',()=>{document.querySelectorAll('.subtabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');const targets=['leakCard','drainCard','coordination'];if(index<2)el(targets[index]).scrollIntoView({behavior:'smooth',block:'start'})}));
 
-function optionalRuntimeNumber(value){return value.trim()===''?'':num(value)}
+function optionalRuntimeNumber(value){return value.trim()}
 function collectCompressorRows(){return [...document.querySelectorAll('.compressor-row')].map(r=>({unit:r.dataset.unit,status:r.querySelector('select').value,fault:optionalRuntimeNumber(r.querySelector('.fault').value),plan:optionalRuntimeNumber(r.querySelector('.plan').value),run:optionalRuntimeNumber(r.querySelector('.run').value),total:r.querySelector('.total').value,since_fault:r.querySelector('.since-fault').value,reason:r.querySelector('.reason').value}))}
 function collectCompressorCalculation(){return [...document.querySelectorAll('.compressor-calc-row')].map(r=>({unit:r.dataset.unit,previous_total:r.querySelector('.calc-prev-total').value,current_total:r.querySelector('.calc-current-total').value,offset:r.querySelector('.calc-offset').value,projected_total:r.querySelector('.calc-projected').value,week_run:r.querySelector('.calc-week').value,previous_since_fault:r.querySelector('.calc-prev-fault').value,current_since_fault:r.querySelector('.calc-current-fault').value}))}
 function collectAirCalculation(){return [...document.querySelectorAll('.air-calc-row')].map(r=>({unit:r.dataset.unit,status:r.querySelector('.air-status').value,input_unit:r.querySelector('.air-unit').value,previous_total:r.querySelector('.air-prev').value,current_total:r.querySelector('.air-current').value,offset:r.querySelector('.air-offset').value,projected_total:r.querySelector('.air-projected').value,total:r.querySelector('.air-total').value}))}
@@ -271,7 +282,11 @@ el('previousReportInput').addEventListener('change',async e=>{
   const result=await window.ReportWord.importPrevious(await window.ReportBrowser.readWord(file),file.name);
   if(input.files[0]!==file)return;
   if(version!==window.ReportBrowser.stateVersion())throw new Error('表单绑定已变更，请重新选择上一期文件');
-  window.ReportBrowser.bindPrevious(result);applyImportedPrevious(result);toast('已读取压缩机运行表及上次累计；本期读数请重新填写');
+  const target=requireActivePeriod(), next=window.ReportDates.nextPeriod(result.period.year,result.period.issue);
+  if(!samePeriod(target,next))throw new Error(`所选文件为 ${result.period.year} 年第 ${result.period.issue} 期，不是当前期的上一期`);
+  const replaced=[...document.querySelectorAll('.compressor-row input,.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.generator-calc-row input:not([readonly]),.generator-table tr:not(:last-child) .gen-hours,.generator-table tr:not(:last-child) .gen-total')];
+  if(replaced.some(f=>f.value!==''&&f.value!==f.defaultValue)&&!window.confirm('导入将替换上一期累计基准，并清空相关设备的本期计算与压缩机时长、原因。是否继续？')){input.value='';return}
+  window.ReportBrowser.bindPrevious(result);applyImportedPrevious(result);toast('已导入上一期累计；本期读数请重新填写');
  }catch(err){if(input.files[0]===file){input.value='';toast('导入失败：'+err.message)}}
 });
 
@@ -284,10 +299,10 @@ function resetImportedSource(){setImportSource(null);el('previousReportInput').v
 function applyImportedPrevious(d){
  setImportSource(d.import_source);
  restoreRuntimeDerivedRows([]);
- if(d.compressors)document.querySelectorAll('.compressor-row').forEach((r,i)=>{const x=d.compressors[i];if(!x)return;r.querySelector('select').value=x.status||'备用';r.querySelector('.fault').value=x.fault??0;r.querySelector('.plan').value=x.plan??0;r.querySelector('.run').value=x.run??0;r.querySelector('.total').value=x.total??'';r.querySelector('.since-fault').value=x.since_fault??'';r.querySelector('.reason').value=x.reason??'';const calc=document.querySelector(`.compressor-calc-row[data-unit="${r.dataset.unit}"]`);calc.querySelector('.calc-prev-total').value=x.total??'';calc.querySelector('.calc-current-total').value='';calc.querySelector('.calc-prev-fault').value=x.since_fault??''});
- if(d.air_a!==undefined){el('airA').value=d.air_a;document.querySelector('.air-calc-row[data-unit="A"] .air-prev').value=d.air_a}if(d.air_b!==undefined){el('airB').value=d.air_b;document.querySelector('.air-calc-row[data-unit="B"] .air-prev').value=d.air_b}document.querySelectorAll('.air-current').forEach(x=>x.value='');
- document.querySelectorAll('.generator-calc-row').forEach(calc=>{
-  const x=d.generators?.find(r=>r.unit.replace(/\s+/g,'').replace(/＃/g,'#')===calc.dataset.unit);
+ if(d.compressors)document.querySelectorAll('.compressor-row').forEach((r,i)=>{const x=d.compressors[i];if(!x)return;for(const key of ['fault','plan','run','total','since-fault','reason'])r.querySelector('.'+key).value='';const calc=document.querySelector(`.compressor-calc-row[data-unit="${r.dataset.unit}"]`);calc.querySelector('.calc-prev-total').value=x.total??'';calc.querySelector('.calc-current-total').value='';calc.querySelector('.calc-prev-fault').value=x.since_fault??''});
+ if(d.air_a!==undefined){el('airA').value='';document.querySelector('.air-calc-row[data-unit="A"] .air-prev').value=d.air_a}if(d.air_b!==undefined){el('airB').value='';document.querySelector('.air-calc-row[data-unit="B"] .air-prev').value=d.air_b}document.querySelectorAll('.air-current').forEach(x=>x.value='');
+ document.querySelectorAll('.generator-calc-row').forEach((calc,i)=>{
+  const x=d.generators?.[i];
   calc.querySelector('.gen-prev').value=x?.total??'';calc.querySelector('.gen-current').value='';
   const table=document.querySelector(`.generator-table tr[data-unit="${calc.dataset.unit}"]`);
   table.querySelector('.gen-hours').value='';table.querySelector('.gen-total').value='';
@@ -299,8 +314,8 @@ function saveDraft(){try{requireActivePeriod();window.ReportBrowser.saveDraft(im
 async function exportWord(button){
  let period;
  try{period=requireActivePeriod()}catch(err){showPage('basic');toast(err.message);return}
- if(!checkCompressors()){showPage('compressor');toast('压缩机单台本周运行时间不能超过170h');return}
- if(!updateGen()){showPage('runtime');toast('发电机本周运行时间合计不能超过 170 h');return}
+ if(!checkCompressors()){showPage('compressor');toast(el('compressorValidation').querySelector('small').textContent);return}
+ if(!updateGen()){showPage('runtime');toast(el('genRemain').textContent);return}
  button.classList.add('loading');button.textContent='正在按WPS校验模板生成…';
  try{
   const data=await api('/api/export',collectData());

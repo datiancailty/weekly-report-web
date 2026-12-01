@@ -56,6 +56,29 @@ const firstGen = '.generator-table tr[data-unit="1#燃气发电机"]';
 const firstGenCalc = '.generator-calc-row[data-unit="1#燃气发电机"]';
 const airA = '.air-calc-row[data-unit="A"]';
 
+browserTest('formal export rejects negative hours and rounded generator totals above 170', async page => {
+  const result = await page.evaluate(async () => {
+    const compressors=[...document.querySelectorAll('.compressor-row .run')];
+    const generators=[...document.querySelectorAll('.gen-hours')];
+    const set=(fields,values)=>fields.forEach((field,i)=>field.value=values[i]??'');
+    const checks=[];
+    set(compressors,['-5']);checks.push(checkCompressors());
+    set(compressors,['170','170','170']);checks.push(checkCompressors());
+    set(compressors,['170.01']);checks.push(checkCompressors());
+    set(generators,['175','-10']);checks.push(updateGen());
+    set(generators,['42.5','42.5','42.5','42.5']);checks.push(updateGen());
+    set(generators,['42.5','42.5','42','42']);checks.push(updateGen());
+    set(generators,['169.98','.06']);checks.push(updateGen());
+    set(generators,['1e1']);checks.push(updateGen());
+    set(generators,['0']);checks.push(updateGen());
+    let error;
+    try {await ReportWord.exportDocx(new ArrayBuffer(0),{...collectData(),compressors:[],generators:[{week:'-0.01'}]});} catch(e){error=e.message;}
+    return {checks,error};
+  });
+  assert.deepEqual(result.checks,[false,true,false,false,false,true,false,false,true]);
+  assert.match(result.error,/非负/);
+});
+
 browserTest('late draft and clipboard reads cannot overwrite a new report', async page => {
   const state = await page.evaluate(async () => {
     const year = el('reportYear').value, issue = el('reportIssue').value;
@@ -82,7 +105,7 @@ browserTest('removing a compressor input invalidates only outputs that depend on
   const calc = page.locator(firstCompCalc), row = page.locator(firstCompressor);
   await fill(calc, { '.calc-prev-total': '100', '.calc-prev-fault': '25', '.calc-current-total': '290' });
   assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['190', '290', '215']);
-  assert.match(await page.locator('#compressorValidation').innerText(), /超过170h/);
+  assert.match(await page.locator('#compressorValidation').innerText(), /超过 170 h/);
   await calc.locator('.calc-prev-fault').fill('');
   assert.deepEqual(await values(row.locator('.run,.total,.since-fault')), ['190', '290', '']);
   await calc.locator('.calc-prev-total').fill('');
@@ -171,7 +194,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   await fill(page.locator(firstGenCalc), { '.gen-prev': '5', '.gen-current': '15' });
   await fill(diesel, { '.gen-hours': '200', '.gen-total': '300', '[placeholder="可不填"]': 'synthetic reason' });
   await page.locator('#generatorFaultCard tbody input:not([type])').first().fill('separate fault');
-  assert.match(await page.locator('#genRemain').innerText(), /已超过上限 40 h/);
+  assert.match(await page.locator('#genRemain').innerText(), /210 h，超过 170 h/);
   await air.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
   assert.equal(await page.locator(airA).locator('.air-unit').inputValue(), 'second');
   assert.deepEqual(await values(air.locator('input:not(.air-offset)')), Array(10).fill(''));
@@ -182,7 +205,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.equal(await page.locator('#generatorFaultCard tbody input:not([type])').first().inputValue(), 'separate fault');
   assert.ok((await values(gen.locator('input:not(.gen-offset)'))).every(value => value === ''));
   assert.equal(await page.locator('#genTotal').innerText(), '0 h');
-  assert.equal(await page.locator('#genRemain').innerText(), '距离上限还剩 170 h');
+  assert.equal(await page.locator('#genRemain').innerText(), 'Word 逐行取整合计 0 h（上限 170 h）');
   assert.ok((await page.locator('#preview-5 tbody tr td:nth-child(3)').allTextContents()).every(value => value === ''));
   // Other calculation inputs and a refreshed time offset must not resurrect cleared results.
   await page.locator(airA).locator('.air-current').fill('3600');

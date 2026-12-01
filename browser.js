@@ -199,9 +199,12 @@
       }catch(err){if(input.files[0]===file&&version===stateVersion){input.value='';status.textContent=(template?'仍使用原模板；':'')+'未采用：'+err.message;callbacks.toast(err.message);}}
       finally{if(version===stateVersion)templatePending=false;}
     });
+    let formEditVersion=0;
+    document.querySelector('main').addEventListener('input',e=>{if(e.target.type!=='file')formEditVersion++;});
     el('webDraft').addEventListener('change',async e=>{
       const input=e.currentTarget, file=input.files[0]; if(!file)return;
-      const version=stateVersion, isCurrent=()=>input.files[0]===file&&stateVersion===version;
+      const version=stateVersion, editVersion=formEditVersion;
+      const isCurrent=()=>input.files[0]===file&&stateVersion===version&&formEditVersion===editVersion;
       try{const d=await restore(file,callbacks,isCurrent); if(d)callbacks.toast(d.legacy?'旧草稿已恢复，数值原样保留；请核对补时与模板':`草稿已恢复${d.ready?'':'；请选择原 WPS 模板'}`);}
       catch(err){if(isCurrent())callbacks.toast('恢复失败：'+err.message);} finally{if(input.files[0]===file)input.value='';}
     });

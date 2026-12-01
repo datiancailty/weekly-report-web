@@ -234,10 +234,13 @@
     const {body} = await openPackage(bytes);
     const {text, compressors, generators, station} = reportLayout(body);
     const reading = text(6, 1, 1);
+    const coverPeriods = wc(body, 'p').map(paragraphText).map(line=>/^(\d{4})\s*年\s*第\s*(\d+)\s*期$/.exec(line.trim())).filter(Boolean);
+    requireThat(coverPeriods.length === 1, '无法唯一识别往期周报封面期号');
+    const previousPeriod = window.ReportDates.period(coverPeriods[0][1], coverPeriods[0][2]);
     requireThat(window.crypto?.subtle, '此浏览器环境不支持本地文件指纹；请通过 HTTPS 或 localhost 打开网页');
     const digest = await window.crypto.subtle.digest('SHA-256', bytes);
     const result = {
-      station, compressor_ids: compressors,
+      station, compressor_ids: compressors, period: previousPeriod,
       compressors: compressors.map((unit, i) => {
         const t = col => text(0, i + 2, col);
         return {unit, status: t(2), fault: numberIn(t(4)), plan: numberIn(t(5)), run: numberIn(t(6)), total: t(7), since_fault: t(8), reason: t(9)};
@@ -272,6 +275,34 @@
     return parts[1] && abs ? `-${abs}` : String(abs);
   };
   const magnitude = (record, key, fallback = 0) => rounded(value(record, key, fallback));
+  function checkHours(values, mode) {
+    const invalid = [], parsed = [];
+    for (const [i, val] of values.entries()) {
+      const text = String(val ?? '').trim();
+      if (!text) continue;
+      if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) || text.length > 40 || Number(text) > Number.MAX_SAFE_INTEGER) {
+        invalid.push(i + 1); continue;
+      }
+      const [whole, fraction = ''] = text.split('.');
+      parsed.push({i, whole, fraction, integer: BigInt(rounded(fraction ? text : whole))});
+    }
+    const digits = Math.max(0, ...parsed.map(x => x.fraction.length));
+    const scale = 10n ** BigInt(digits), cap = 170n * scale;
+    const scaled = x => BigInt(x.whole + x.fraction.padEnd(digits, '0'));
+    const total = parsed.reduce((sum, x) => sum + scaled(x), 0n);
+    const wordTotal = parsed.reduce((sum, x) => sum + x.integer, 0n);
+    const display = `${total / scale}${digits ? '.' + String(total % scale).padStart(digits, '0').replace(/0+$/, '') : ''}`.replace(/\.$/, '');
+    let error = '';
+    if (invalid.length) error = `第 ${invalid.join('、')} 项时长必须是非负十进制数字（或留空）`;
+    else if (mode === 'compressor') {
+      const over = parsed.filter(x => scaled(x) > cap).map(x => x.i + 1);
+      if (over.length) error = `第 ${over.join('、')} 台压缩机本周运行时间超过 170 h`;
+    } else if (mode === 'generator') {
+      if (total > cap) error = `发电机原始时长合计 ${display} h，超过 170 h`;
+      else if (wordTotal > 170n) error = `发电机 Word 逐行取整后合计 ${wordTotal} h，超过 170 h；请核对读数`;
+    }
+    return {error, total: display, wordTotal: String(wordTotal)};
+  }
   const xmlText = val => String(val ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, '\ufffd');
   const wordElement = (node, name) => node.ownerDocument.createElementNS(W, `w:${name}`);
 
@@ -482,6 +513,15 @@
     requireThat(data && typeof data === 'object' && !Array.isArray(data), '缺少周报数据');
     const period = window.ReportDates.period(data.year, data.issue);
     const {year, issue} = period;
+    for (const [records, key, mode] of [[data.compressors,'run','compressor'],[data.generators,'week','generator']]) {
+      const check = checkHours((records ?? []).map(row => row?.[key]), mode);
+      requireThat(!check.error, check.error);
+    }
+    const other = [data.air_a,data.air_b,...(data.compressors ?? []).flatMap(row=>[row?.fault,row?.plan,row?.total,row?.since_fault]),...(data.generators ?? []).map(row=>row?.total)];
+    requireThat(!checkHours(other).error, '设备累计、停机或距故障时长必须是非负十进制数字（或留空）');
+    const readings = [data.compressor_calculation,data.air_calculation,data.generator_calculation].flatMap(rows=>
+      (rows ?? []).flatMap(row=>[row.previous_total,row.current_total,row.previous_since_fault]));
+    requireThat(!checkHours(readings).error, '累计时间计算栏的原始读数必须是非负十进制数字（或留空）');
     const pkg = await openPackage(bytes);
     const {body} = pkg;
     const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding} = templateLayout(pkg);
@@ -560,10 +600,10 @@
     row(5, 1, [stationLabel, value(data, 'coordination')]);
     row(6, 1, [stationLabel, `空压机A机累计运行${magnitude(data, 'air_a', '')}小时；\n空压机B机累计运行${magnitude(data, 'air_b', '')}小时；`]);
     generators.forEach((unit, i) => {
-      const normalized = unit.replace(/\s+/g, '').replace(/＃/g, '#');
-      const item = unitData(data.generators, unit) ?? unitData(data.generators, normalized);
+      const canonical = i < 3 ? `${i + 1}#燃气发电机` : '柴油发电机';
+      const item = unitData(data.generators, unit) ?? unitData(data.generators, canonical);
       row(7, i + 2, [unit, value(item, 'status', '备用'), magnitude(item, 'week', ''), magnitude(item, 'total', ''), value(item, 'reason')]);
-      row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[normalized], key))]);
+      row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[canonical], key))]);
     });
     row(9, 1, [stationLabel, `本周地温检测的最高值：${magnitude(data, 'temp_high', '')}℃\n本周地温检测的最低值：${magnitude(data, 'temp_low', '')}℃`]);
     row(10, 1, ['1', stationLabel, ...Array.from({length: 6}, (_, i) => `${rounded(data.rates?.[i] ?? 100)}%`)]);
@@ -581,5 +621,5 @@
     return {blob, filename: `${prefix ? `${prefix} ` : ''}${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
-  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx});
+  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours});
 })();
