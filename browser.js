@@ -49,13 +49,10 @@
   const genericUnits=['机组01','机组02','机组03'];
   let unitNames=[...genericUnits];
   const TRAINING='继续对新入职员工按计划进行培训。';
-  const prompt=`你是生产运行周报的文字整理员。根据用户提供的当期原始记录，只输出可以直接粘贴进 Word 的中文正文。保留以下两部分：
-一、例会纪要相关工作执行情况：
-1、关于……工作：按记录如实写明执行进展；没有有效更新时写“1、本周无更新”。
-二、各专业重点工作完成情况：
+  const prompt=`你是生产运行周报的文字整理员。根据用户提供的当期原始记录，只输出可以直接粘贴进 Word 的中文正文。只整理“二、各专业重点工作完成情况”的条目，不输出标题，不整理例会纪要。
 1、处理……问题，简述措施和实际结果。
 2、完成……工作，写明对象和结果。
-固定整理要求：处理问题；完成xx工作。按以下顺序筛选、归类和排列：压缩机、空压机、发电机、其他现场设备、倒班村辅助设备、文职工作、参加什么会议。各部分独立连续编号，不增加没有内容的分类。
+固定整理要求：处理问题；完成xx工作。按以下顺序筛选、归类和排列：压缩机、空压机、发电机、其他现场设备、倒班村辅助设备、文职工作、参加什么会议。条目连续编号，不增加没有内容的分类。
 排除闲聊、值班人数、重复记录、无异常的日常巡检等非重点。对跨日重复事项，核对最新状态；已经完成的只保留一次，不留到下周。仅对确有必要保留的本周进展如实标注未完成、待申请或待整改，不把计划写成成果。不得编造日期、设备编号、参数、处理措施或完成情况。用简短事实句，保留设备位号、单位和专有名词。不要输出解释、Markdown 或代码块。`;
   function withTraining(text) {
     const lines=String(text??'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&x.replace(/^\d+[、.．]\s*/,'').replace(/[。；;]$/,'')!==TRAINING.slice(0,-1));
@@ -149,6 +146,20 @@
       const key=fieldKey(field,i), val=Object.hasOwn(draft.values,key)?draft.values[key]:undefined;
       if(field.id!=='reportPeriod')field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
     });
+    if(!Object.hasOwn(draft.values,'meetingWork')){
+      const old=el('workText').value;
+      const firstHeading=/^[ \t]*(?:#{1,6}[ \t]*)?一、例会纪要相关工作执行情况[：:]?[ \t]*/m;
+      const secondHeading=/^[ \t]*(?:#{1,6}[ \t]*)?二、各专业重点工作完成情况[：:]?[ \t]*/m;
+      if(firstHeading.test(old)){
+        const second=old.search(secondHeading);
+        const first=second<0?old:old.slice(0,second);
+        el('meetingWork').value=first.replace(firstHeading,'').trim();
+        el('workText').value=second<0?'':old.slice(second).replace(secondHeading,'').trim();
+      } else if(old.trim() && !secondHeading.test(old)) {
+        // Untitled legacy text is ambiguous; preserve it without asserting no update.
+        el('meetingWork').value='';
+      }
+    }
     if(savedDevices)bindDevices(savedDevices);else{setStation(el('stationName').value);setUnits(null);}
     el('nextWork').value=withTraining(el('nextWork').value);
     callbacks.onImage(goodImage(draft.image)?draft.image:'');

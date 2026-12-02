@@ -181,7 +181,7 @@
 
         <section class="page" id="page-work">
           <div class="section-intro"><div><span class="eyebrow">第 9–10 部分</span><h2>本周工作、下周安排与图片</h2><p>按 Word 模板中的两个分组填写本周工作，最后添加现场照片及说明。</p></div></div>
-          <article class="card work-card paste-work"><div class="card-head"><div><h3>9　本周重点完成工作</h3><p>把有用、没用的原始内容全部粘贴到上框，再使用免费网页版辅助整理</p></div><div class="quick-actions"><button class="btn secondary small" id="freeWebBtn">复制完整内容并打开免费网页版</button><button class="skip-btn" id="pasteAiResult">粘贴网页版结果</button><button class="skip-btn" id="clearWork">清空</button></div></div><div class="ai-privacy"><b>使用方式：</b><span id="aiStatus">按钮会一次复制“下方完整Prompt＋你的原始记录”，无需再手动拼接。</span></div><details class="prompt-panel"><summary>查看网页实际使用的完整 Prompt</summary><label>固定整理要求<textarea id="promptText" class="prompt-text" readonly></textarea></label><small>点击上方按钮时，会在这段要求后自动附上“以下是待筛选整理的原始记录”以及你粘贴的全部文字。</small></details><label>原始杂乱记录<textarea id="rawWorkText" class="work-big-text" placeholder="把聊天、通知和工作记录全部粘贴到这里。此框不会直接进入Word。"></textarea></label><label>整理后输出正文<textarea id="workText" class="work-big-text"></textarea></label><div class="format-guide"><b>推荐格式</b><code>关于xxx工作：站场已/按要求xxxx。</code><code>完成xxx。 / 处理xxx问题，xxxx。</code></div></article>
+          <article class="card work-card paste-work"><div class="card-head"><div><h3>9　本周重点完成工作</h3><p>第一部分手动填写，第二部分可用 GPT 辅助整理</p></div><div class="quick-actions"><button class="btn secondary small" id="freeWebBtn">复制完整内容并打开免费网页版</button><button class="skip-btn" id="pasteAiResult">粘贴网页版结果</button><button class="skip-btn" id="clearWork">清空第二部分</button></div></div><label>一、例会纪要相关工作执行情况：<textarea id="meetingWork">1、本周无更新。</textarea></label><h4>二、各专业重点工作完成情况：</h4><div class="ai-privacy"><b>使用方式：</b><span id="aiStatus">按钮会一次复制“下方完整Prompt＋你的原始记录”，无需再手动拼接。</span></div><details class="prompt-panel"><summary>查看网页实际使用的完整 Prompt</summary><label>固定整理要求<textarea id="promptText" class="prompt-text" readonly></textarea></label><small>点击上方按钮时，会在这段要求后自动附上“以下是待筛选整理的原始记录”以及你粘贴的全部文字。</small></details><label>原始杂乱记录<textarea id="rawWorkText" class="work-big-text" placeholder="把聊天、通知和工作记录全部粘贴到这里。此框不会直接进入Word。"></textarea></label><label>整理后输出正文<textarea id="workText" class="work-big-text"></textarea></label><div class="format-guide"><b>推荐格式</b><code>关于xxx工作：站场已/按要求xxxx。</code><code>完成xxx。 / 处理xxx问题，xxxx。</code></div></article>
           <div class="grid two">
             <article class="card"><div class="card-head"><div><h3>10　下周重点工作安排</h3><p>优先读取本周未完成、待整改和继续推进事项；每期固定保留培训安排。</p></div><div class="quick-actions"><button class="btn secondary small" id="deriveNextWork">从本周未完成事项生成</button><button class="skip-btn" id="clearNextWork">清空</button></div></div><textarea id="nextWork" class="work-big-text next"></textarea><small class="helper">自动生成后请人工核对；程序不会把已经明确完成的事项继续带入下周。</small></article>
             <article class="card attachment-card"><div class="card-head"><div><h3>现场图片与正文说明</h3><p>支持选择 1 张照片并填写说明</p></div></div><label class="upload-zone" id="uploadZone"><input id="imageInput" type="file" accept="image/jpeg,image/png"><div id="uploadPlaceholder"><span>＋</span><b>点击选择现场照片</b><small>JPG / PNG，建议横向图片</small></div><img id="imagePreview" alt="预览"></label><label>图片正文说明<textarea id="imageCaption" placeholder="请输入与图片对应的情况说明"></textarea></label></article>
@@ -194,9 +194,9 @@
 
   <div class="toast" id="toast"></div>
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="default-template.js?v=web-4"></script>
-  <script src="browser.js?v=web-4"></script>
-  <script src="word.js?v=web-4"></script>
-  <script src="app.js?v=web-4"></script>
+  <script src="default-template.js?v=web-5"></script>
+  <script src="browser.js?v=web-5"></script>
+  <script src="word.js?v=web-5"></script>
+  <script src="app.js?v=web-5"></script>
 </body>
 </html>

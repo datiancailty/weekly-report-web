@@ -59,6 +59,36 @@ browserTest('default blank master exports without selecting any file', async pag
   assert.match(await page.locator('#templateStatus').textContent(), /已就绪：内置空白母版/);
 });
 
+browserTest('section nine keeps manually edited meeting notes separate from GPT and exports both headings', async page => {
+  assert.equal(await page.locator('#meetingWork').inputValue(), '1、本周无更新。');
+  assert.match(await page.locator('#promptText').inputValue(), /不整理例会纪要/);
+  await page.locator('#meetingWork').evaluate(el => { el.value = '1、手填测试。'; el.dispatchEvent(new Event('input', {bubbles:true})); });
+  await page.locator('#workText').evaluate(el => { el.value = '二、各专业重点工作完成情况：\n1、专业测试。'; el.dispatchEvent(new Event('input', {bubbles:true})); });
+  const expected = '一、例会纪要相关工作执行情况：\n1、手填测试。\n二、各专业重点工作完成情况：\n1、专业测试。';
+  assert.equal(await page.locator('#preview-9 pre').textContent(), expected);
+  const download = page.waitForEvent('download');
+  await page.locator('#previewBtn').click();
+  const doc = await readFile(await (await download).path());
+  const actual = await page.evaluate(async bytes => {
+    const zip = await window.JSZip.loadAsync(Uint8Array.from(bytes));
+    const xml = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+    const cell = xml.getElementsByTagNameNS('*','tbl')[11].getElementsByTagNameNS('*','tr')[1].getElementsByTagNameNS('*','tc')[1];
+    return [...cell.getElementsByTagNameNS('*','p')].map(p => [...p.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')).filter(Boolean).join('\n');
+  }, [...doc]);
+  assert.equal(actual, expected);
+});
+
+browserTest('old section nine drafts split into two fields and new drafts preserve a cleared meeting section', async page => {
+  const values = {reportYear:'2026',reportIssue:'30',workText:'一、例会纪要相关工作执行情况：\n1、原纪要。\n二、各专业重点工作完成情况：\n1、原专业。'};
+  const restore = values => page.locator('#webDraft').setInputFiles({name:'draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({format:'weekly-report-web-v2',values}))});
+  await restore(values);
+  await page.waitForFunction(() => document.querySelector('#workText').value === '1、原专业。');
+  assert.equal(await page.locator('#meetingWork').inputValue(), '1、原纪要。');
+  await restore({...values,meetingWork:'',workText:'1、新专业。'});
+  await page.waitForFunction(() => document.querySelector('#workText').value === '1、新专业。');
+  assert.equal(await page.locator('#meetingWork').inputValue(), '');
+});
+
 const nav = (page, section) => page.locator(`[data-page="${section}"]`).click();
 const values = locator => locator.evaluateAll(fields => fields.map(field => field.value));
 async function fill(scope, data) {
