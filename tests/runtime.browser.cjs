@@ -1,6 +1,7 @@
 // Run with Node's test runner and Playwright installed (see README).
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
+const { execFileSync } = require('node:child_process');
 const { createServer } = require('node:http');
 const path = require('node:path');
 const { after, before, test } = require('node:test');
@@ -256,7 +257,14 @@ browserTest('removing a compressor input invalidates only outputs that depend on
 browserTest('editing a runtime calculation does not redraw unrelated official values', async page => {
   // Seed the official values through the actual browser draft restore path.
   const draft = await page.evaluate(() => {
-    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')];
+    // Re-create the removed selectors to build the original positional keys.
+    const slots = [...document.querySelectorAll('.air-prev')].map(field => {
+      const slot = document.createElement('select');
+      field.before(slot);
+      return slot;
+    });
+    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')].filter(field=>field.id!=='reportDate');
+    slots.forEach(slot => slot.remove());
     const data = {};
     const put = (selector, value) => {
       const field = document.querySelector(selector);
@@ -326,15 +334,15 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   const air = page.locator('#airCompressorCard'), gen = page.locator('#generatorCard');
   const diesel = gen.locator('tr[data-unit="柴油发电机"]');
   await page.locator('#toggleAirCalc').click();
-  await page.locator(airA).locator('.air-unit').selectOption('second');
-  await fill(page.locator(airA), { '.air-prev': '10', '.air-current': '43200' });
+  await page.locator(airA).locator('.air-status').selectOption('备用');
+  await fill(page.locator(airA), { '.air-prev': '10', '.air-current': '12' });
   await page.locator('#toggleGeneratorCalc').click();
   await fill(page.locator(firstGenCalc), { '.gen-prev': '5', '.gen-current': '15' });
   await fill(diesel, { '.gen-hours': '200', '.gen-total': '300', '[placeholder="可不填"]': 'synthetic reason' });
   await page.locator('#generatorFaultCard tbody input:not([type])').first().fill('separate fault');
   assert.match(await page.locator('#genRemain').innerText(), /210 h，超过 170 h/);
   await air.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
-  assert.equal(await page.locator(airA).locator('.air-unit').inputValue(), 'second');
+  assert.equal(await page.locator(airA).locator('.air-status').inputValue(), '备用');
   assert.deepEqual(await values(air.locator('input:not(.air-offset)')), Array(10).fill(''));
   assert.equal(await diesel.locator('.gen-hours').inputValue(), '200');
   await gen.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
@@ -346,7 +354,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.equal(await page.locator('#genRemain').innerText(), 'Word 逐行取整合计 0 h（上限 170 h）');
   assert.ok((await page.locator('#preview-5 tbody tr td:nth-child(3)').allTextContents()).every(value => value === ''));
   // Other calculation inputs and a refreshed time offset must not resurrect cleared results.
-  await page.locator(airA).locator('.air-current').fill('3600');
+  await page.locator(airA).locator('.air-current').fill('1');
   await nav(page, 'compressor');
   await page.locator('#refreshTimeOffset').click();
   assert.equal(await page.locator(firstCompressor).locator('.total').inputValue(), '');
@@ -375,6 +383,40 @@ browserTest('leak zero action updates counters and preview without changing deta
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic result/);
 });
 
+browserTest('old drafts convert only seconds readings and preserve subsequent positional fields', async page => {
+  const draft = await page.evaluate(html => {
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    document.querySelector('#reportYear').value='2026';
+    document.querySelector('#reportIssue').value='34';
+    for (const row of document.querySelectorAll('.air-calc-row')) {
+      const unit = row.querySelector('.air-unit');
+      row.querySelector('.air-status').value = '备用';
+      unit.value = row.dataset.unit === 'A' ? 'second' : 'hour';
+      row.querySelector('.air-prev').value = '100';
+      row.querySelector('.air-current').value = row.dataset.unit === 'A' ? '401401' : '112';
+    }
+    document.querySelector('.gen-current').value = '83';
+    const fields = document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)');
+    const values = Object.fromEntries([...fields].map((field,i) => [field.id || `${field.tagName}:${i}`,field.value]));
+    return {format:'weekly-report-web-v2',values:{...values,reportYear:'2026',reportIssue:'34'}};
+  }, execFileSync('git',['show','v1.2.4:index.html'],{cwd:root,encoding:'utf8'}));
+  await page.reload();
+  await page.locator('#webDraft').setInputFiles({name:'old-draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(draft))});
+  await page.waitForFunction(() => document.querySelector('.gen-current').value === '83');
+  assert.deepEqual(await values(page.locator('.air-prev')), ['100','100']);
+  assert.deepEqual(await values(page.locator('.air-current')), [String(401401 / 3600),'112']);
+  assert.deepEqual(await values(page.locator('.air-projected')), ['11.5','12']);
+  assert.equal(await page.locator('#airCalcPanel select').count(), 2);
+  const downloadPromise = page.waitForEvent('download');
+  await page.evaluate(() => ReportBrowser.saveDraft(''));
+  const saved = JSON.parse(await readFile(await (await downloadPromise).path(), 'utf8'));
+  await page.reload();
+  await page.locator('#webDraft').setInputFiles({name:'new-draft.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(saved))});
+  await page.waitForFunction(() => document.querySelector('.gen-current').value === '83');
+  assert.deepEqual(await values(page.locator('.air-current')), [String(401401 / 3600),'112']);
+  assert.equal(await page.locator('.gen-current').first().inputValue(), '83');
+});
+
 browserTest('air standby separates weekly increase from cumulative hours', async page => {
   await nav(page, 'runtime');
   await page.locator('#toggleAirCalc').click();
@@ -388,8 +430,7 @@ browserTest('air standby separates weekly increase from cumulative hours', async
   assert.ok(offset>0);
   assert.ok(Math.abs(Number(await row.locator('.air-projected').inputValue())-(12+offset))<0.011);
   await row.locator('.air-status').selectOption('备用');
-  await row.locator('.air-unit').selectOption('second');
-  await row.locator('.air-current').fill('401400');
+  await row.locator('.air-current').fill('111.5');
   assert.equal(await row.locator('.air-projected').inputValue(), '11.5');
   await row.locator('.air-prev').fill('');
   assert.equal(await row.locator('.air-projected').inputValue(), '');
@@ -403,8 +444,8 @@ browserTest('air rounded Word baseline does not falsely reject a higher reading'
     const year=2026, issue=34;
     const {blob}=await ReportBrowser.request('/api/export',{year,issue,compressors:[],air_b:'113'});
     const previous=await ReportWord.importPrevious(await blob.arrayBuffer(),'synthetic.docx');
-    const input={previous_total:previous.air_b,current_total:'112.7',input_unit:'hour'};
-    const hours=ReportWord.airHours(input.previous_total,input.current_total,input.input_unit,0,true);
+    const input={previous_total:previous.air_b,current_total:'112.7'};
+    const hours=ReportWord.airHours(input.previous_total,input.current_total,0,true);
     const next=await ReportBrowser.request('/api/export',{year,issue:35,compressors:[],air_b:'113',air_calculation:[input],import_source:previous.import_source});
     return {prior:previous.air_b,hours,filename:next.filename};
   });
@@ -462,4 +503,17 @@ browserTest('unsupported add/carry actions are gone and each fixed stop row stil
   await nav(page, 'station');
   assert.equal(await page.getByRole('button', {name: '沿用上一期', exact: true}).count(), 0);
   assert.equal(await page.locator('#drainCard .drain-grid input[data-zero]').count(), 8);
+});
+
+if(process.env.LEGACY_QA_DOC) browserTest('private legacy sample imports locally and fills by equipment', async page => {
+  const file=await readFile(process.env.LEGACY_QA_DOC);
+  const expected=await page.evaluate(bytes=>window.ReportLegacy.importData(Uint8Array.from(bytes)),Array.from(file));
+  page.on('dialog',dialog=>dialog.accept());
+  await page.locator('#previousReportInput').setInputFiles({name:'previous.doc',mimeType:'application/msword',buffer:file});
+  await page.waitForFunction(()=>document.getElementById('importSource').textContent.includes('已读取'));
+  assert.deepEqual(await page.locator('.calc-prev-total').evaluateAll(nodes=>nodes.map(n=>n.value)),expected.compressors.map(x=>x.total));
+  assert.deepEqual(await page.locator('.calc-prev-fault').evaluateAll(nodes=>nodes.map(n=>n.value)),expected.compressors.map(x=>x.since_fault));
+  assert.deepEqual(await page.locator('.air-prev').evaluateAll(nodes=>nodes.map(n=>n.value)),[expected.air_a,expected.air_b]);
+  assert.deepEqual(await page.locator('.gen-prev').evaluateAll(nodes=>nodes.map(n=>n.value)),expected.generators.slice(0,3).map(x=>x.total));
+  assert.equal(await page.locator('#previousAnalysis').textContent(),expected.analysis.join('\n'));
 });

@@ -233,33 +233,61 @@
   };
   const airReading = (text, unit) => text.match(new RegExp(`空压机\\s*${unit}\\s*机\\s*累计运行\\s*(${decimal})\\s*小时`, 'i'))?.[1] || '';
 
-  async function importPrevious(bytes, filename) {
-    const name = typeof filename === 'string' ? filename.split(/[/\\]/).pop() : '';
-    requireThat(/\.docx$/i.test(name), '浏览器仅支持 .docx；请先在 WPS 中将 .doc 另存为 .docx');
-    const {body} = await openPackage(bytes);
-    const {text, compressors, generators, station} = reportLayout(body);
-    const reading = text(6, 1, 1);
-    const coverPeriods = wc(body, 'p').map(paragraphText).map(line=>/^(\d{4})\s*年\s*第\s*(\d+)\s*期$/.exec(line.trim())).filter(Boolean);
-    requireThat(coverPeriods.length === 1, '无法唯一识别往期周报封面期号');
-    const previousPeriod = window.ReportDates.period(coverPeriods[0][1], coverPeriods[0][2]);
+  async function importFingerprint(bytes, name) {
     requireThat(window.crypto?.subtle, '此浏览器环境不支持本地文件指纹；请通过 HTTPS 或 localhost 打开网页');
     const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+    return {filename: name, sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''), imported_at: new Date().toISOString()};
+  }
+
+  async function importPrevious(bytes, filename) {
+    const name = typeof filename === 'string' ? filename.split(/[/\\]/).pop() : '';
+    requireThat(/\.docx?$/i.test(name), '请选择 .docx 或 .doc 周报');
+    if (/\.doc$/i.test(name)) {
+      const result = window.ReportLegacy.importData(bytes);
+      result.import_source = await importFingerprint(bytes, name);
+      return result;
+    }
+    const {body} = await openPackage(bytes);
+    const {text, compressors, generators, station, drainOffset} = reportLayout(body);
+    requireThat(/^总累计$/.test(text(0, 1, 7)) && /距上次故障停机/.test([text(0, 0, 8),text(0, 1, 8)].join('').replace(/\s/g,'')) && /^总计$/.test(text(7, 1, 3)), '无法核对设备累计列标题');
+    const reading = text(6, 1, 1);
+    const paragraphs = wc(body, 'p').map(paragraphText);
+    const grid = wc(body, 'tbl').slice(3, 5).map(tableGrid);
+    const optional = (t, r, c) => grid[t - 3][r]?.[c] ? text(t, r, c) : null;
+    const read = (t, r, cols) => cols.map(c => optional(t, r, c));
+    const leakCols = [4, 5, 6, 7, 8, 9];
+    const leakHeader = read(3, 1, leakCols).every((v, i) => v === (i % 2 ? '处理漏点' : '发现漏点'));
+    const drainCols = [2, 4, 6, 8];
+    const drainHeader = drainOffset <= 1 && /^全线排污量统计/.test(optional(4, 2 + drainOffset, 0)) &&
+      read(4, 3 + drainOffset, drainCols).join('|') === '本周|本月|本年|历年';
+    const details = window.ReportLegacy.previousAnalysis({
+      leakLines: paragraphs, drainLines: paragraphs,
+      leakTotals: leakHeader && optional(3, 3, 0) === '合计' && new Set(leakCols.map(c => grid[0][3]?.[c])).size === 6 ? read(3, 3, leakCols) : [],
+      leakDetails: optional(3, 0, 1) === '发现日期' ? [read(3, 2, [1, 2, 3])] : [],
+      drainDetails: drainOffset <= 1 && optional(4, 0, 6) === '作业日期' && optional(4, 0, 8) === '作业位置及描述'
+        ? Array.from({length: 1 + drainOffset}, (_, i) => read(4, i + 1, drainCols)) : [],
+      liquid: drainHeader ? read(4, 4 + drainOffset, drainCols) : [],
+      dust: drainHeader ? read(4, 5 + drainOffset, drainCols) : [],
+    });
+    const hours = v => /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(v) && Number(v) <= Number.MAX_SAFE_INTEGER ? v : '';
+    const coverPeriods = paragraphs.map(line=>/^(\d{4}|XXXX)\s*年\s*第\s*(\d+)\s*期$/i.exec(line.normalize('NFKC').trim())).filter(Boolean);
+    requireThat(coverPeriods.length === 1, '无法唯一识别往期周报封面期号');
+    const previousPeriod = window.ReportDates.sourcePeriod(coverPeriods[0][1],coverPeriods[0][2],paragraphs);
     const result = {
       station, compressor_ids: compressors, period: previousPeriod,
       compressors: compressors.map((unit, i) => {
         const t = col => text(0, i + 2, col);
-        return {unit, status: t(2), fault: numberIn(t(4)), plan: numberIn(t(5)), run: numberIn(t(6)), total: t(7), since_fault: t(8), reason: t(9)};
+        return {unit, status: t(2), fault: numberIn(t(4)), plan: numberIn(t(5)), run: numberIn(t(6)), total: hours(t(7)), since_fault: hours(t(8)), reason: t(9)};
       }),
       generators: generators.map((unit, i) => {
         const t = col => text(7, i + 2, col);
-        return {unit, status: t(1), week: numberIn(t(2)), total: t(3), reason: t(4)};
+        return {unit, status: t(1), week: numberIn(t(2)), total: hours(t(3)), reason: t(4)};
       }),
       air_a: airReading(reading, 'A'), air_b: airReading(reading, 'B'),
       rates: Array.from({length: 6}, (_, i) => numberIn(text(10, 1, i + 2), 100)),
       work_text: text(11, 1, 1), next_work: text(12, 1, 1),
-      import_source: {filename: name, sha256: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''), imported_at: new Date().toISOString()}
+      ...details, import_source: await importFingerprint(bytes, name)
     };
-    leakKeys.forEach((key, i) => { result[key] = numberIn(text(3, 3, i + 4)); });
     return result;
   }
 
@@ -286,10 +314,9 @@
     const error = invalid ? '地温最高值和最低值须填写有效十进制数字（或留空）' : values.every(Boolean) && Number(values[0]) < Number(values[1]) ? '地温最高值必须大于或等于最低值' : '';
     return {error, text: `本周地温检测的最高值：${values[0]}℃\n本周地温检测的最低值：${values[1]}℃`};
   }
-  function airHours(previous, current, unit, offset, roundedBaseline = false) {
+  function airHours(previous, current, offset, roundedBaseline = false) {
     const read = v => String(v ?? '').trim() === '' ? null : Number(v);
-    const prior = read(previous), raw = read(current);
-    const measured = raw === null ? null : raw / (unit === 'second' ? 3600 : 1);
+    const prior = read(previous), measured = read(current);
     const roundedOverlap = roundedBaseline && Number.isInteger(prior) && measured !== null && measured >= 0 && measured < prior && Math.round(measured) === prior;
     const error = [prior, measured, offset].some(v => v !== null && (!Number.isFinite(v) || v < 0)) ? '空压机读数和补时必须为非负数字' : prior !== null && measured !== null && measured < prior && !roundedOverlap ? '空压机当前读数低于上次累计，请核对读数或确认仪表是否更换' : '';
     const total = !error && measured !== null ? measured + offset : null;
@@ -545,7 +572,7 @@
     const ground = temperature(data.temp_high, data.temp_low);
     requireThat(!ground.error, ground.error);
     for (const reading of data.air_calculation ?? []) {
-      const result = airHours(reading.previous_total, reading.current_total, reading.input_unit, 0, Boolean(data.import_source));
+      const result = airHours(reading.previous_total, reading.current_total, 0, Boolean(data.import_source));
       requireThat(!result.error, result.error);
     }
     const pkg = await openPackage(bytes);

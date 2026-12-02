@@ -5,9 +5,31 @@
   const el=id=>document.getElementById(id);
   const iso=d=>d.toISOString().slice(0,10);
   const cn=d=>`${d.getUTCFullYear()}年${d.getUTCMonth()+1}月${d.getUTCDate()}日`;
-  function weekOne(year) {
+  function isoMonday(year) {
     const jan4=Date.UTC(year,0,4), day=new Date(jan4).getUTCDay();
     return jan4-((day+6)%7)*DAY;
+  }
+  function weekOne(year) {
+    const jan1=Date.UTC(year,0,1);
+    return jan1+((6-new Date(jan1).getUTCDay()+7)%7)*DAY;
+  }
+  function fromEnd(end){
+    const date=new Date(end),year=date.getUTCFullYear();
+    if(!Number.isFinite(end)||date.getUTCDay()!==6)throw new Error('报告日期必须为周六');
+    return period(year,(end-weekOne(year))/(7*DAY)+1);
+  }
+  function sourcePeriod(year,issue,lines){
+    const dates=lines.map(s=>s.normalize('NFKC').replace(/\s/g,'')).map(s=>/^\((\d{4})年(\d{1,2})月(\d{1,2})日[~～—–至-](\d{4})年(\d{1,2})月(\d{1,2})日\)$/.exec(s)).filter(Boolean);
+    if(dates.length!==1)throw new Error('无法唯一识别往期封面统计周期');
+    const [,ay,am,ad,by,bm,bd]=dates[0].map((x,i)=>i?Number(x):x);
+    const end=Date.UTC(by,bm-1,bd), start=new Date(end-6*DAY), last=new Date(end);
+    if(start.getUTCFullYear()!==ay||start.getUTCMonth()+1!==am||start.getUTCDate()!==ad||last.getUTCMonth()+1!==bm||last.getUTCDate()!==bd)throw new Error('往期统计周期日期不连续或无效');
+    const target=fromEnd(end);
+    year=/^xxxx$/i.test(year)?target.year:Number(year);issue=Number(issue);
+    const old=Number.isInteger(issue)&&issue>=1&&issue<=(isoMonday(year+1)-isoMonday(year))/(7*DAY)&&isoMonday(year)+(7*(issue-1)+5)*DAY===end;
+    if(target.year===year&&target.issue===issue)return target;
+    if(old)return {...target,legacyNumber:true};
+    throw new Error('往期封面统计周期与期号不符，未导入');
   }
   const integer=value=>typeof value==='string'&&/^\d+$/.test(value.trim())?Number(value):value;
   function issueCount(year) {
@@ -19,7 +41,7 @@
     year=integer(year);issue=integer(issue);
     const count=issueCount(year);
     if(!Number.isInteger(issue)||issue<1||issue>count)throw new Error(`${year} 年只有 ${count} 期，请输入 1 至 ${count} 的整数`);
-    const start=new Date(weekOne(year)+(7*(issue-1)-1)*DAY), end=new Date(+start+6*DAY);
+    const start=new Date(weekOne(year)+(7*(issue-1)-6)*DAY), end=new Date(+start+6*DAY);
     return {year,issue,start:iso(start),end:iso(end),label:`${cn(start)} ～ ${cn(end)}`,wordLabel:`（${cn(start)}～${cn(end)}）`};
   }
   function nextPeriod(year,issue) {
@@ -32,10 +54,7 @@
     const today=new Date(Date.now()+BUKHARA);
     const day=Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate());
     const sunday=day-today.getUTCDay()*DAY;
-    // ISO week-year is determined by Thursday; report weeks start one day earlier.
-    const year=new Date(sunday+4*DAY).getUTCFullYear();
-    if(year<MIN_YEAR||year>MAX_YEAR)return null;
-    return period(year,(sunday+DAY-weekOne(year))/(7*DAY)+1);
+    try{return fromEnd(sunday+6*DAY)}catch{return null}
   }
   function offset(now=new Date(), selected=null) {
     const t=+now, shifted=new Date(t+BUKHARA), day=shifted.getUTCDay();
@@ -44,6 +63,88 @@
     else if(end<t)end+=7*DAY;
     const outside=t<end-7*DAY||t>end;
     return {now:now.toISOString(),period_start:new Date(end-7*DAY).toISOString(),period_end:new Date(end).toISOString(),remaining_hours:outside?0:(end-t)/HOUR,outside,year:selected?.year,issue:selected?.issue};
+  }
+  let periodCallbacks;
+  let activePeriod=null, hiddenSignDate=null;
+  function readPeriod(){return period(el('reportYear').value,el('reportIssue').value)}
+  function samePeriod(a,b){return a?.year===b?.year&&a?.issue===b?.issue}
+  function requireActivePeriod(){
+   const selected=readPeriod();
+   if(!samePeriod(selected,activePeriod))throw new Error('请先确认切换报告周期');
+   return activePeriod;
+  }
+  function updateIssueLimit(){
+   try{el('reportIssue').max=issueCount(el('reportYear').value)}
+   catch{el('reportIssue').removeAttribute('max')}
+  }
+  function showPeriod(data,message=''){
+   el('reportPeriod').value=data?.label??'';
+   el('reportDate').value=data?.end??'';
+   el('reportIssue').setCustomValidity(message);
+   periodCallbacks.showPeriod(data,message);
+  }
+  function hidePeriod(message,hideSign=true){
+   if(hideSign){hiddenSignDate??=el('signDate').value;el('signDate').value=''}
+   showPeriod(null,message);
+  }
+  function showActivePeriod(){
+   showPeriod(activePeriod);
+   if(hiddenSignDate!==null){el('signDate').value=hiddenSignDate;hiddenSignDate=null}
+  }
+  function updatePeriod(resetSign=true){
+   updateIssueLimit();
+   let data;
+   try{data=readPeriod()}catch(err){
+    hidePeriod(err.message,resetSign!==false);periodCallbacks.toast(err.message);return;
+   }
+   activePeriod=data;
+   hiddenSignDate=null;
+   showPeriod(data);
+   if(resetSign!==false){
+    el('signDate').value=data.end;
+    periodCallbacks.syncPeriodTime();
+   }
+  }
+  function selectPeriod(data){el('reportYear').value=data.year;el('reportIssue').value=data.issue}
+  function changePeriod(){
+   let target;
+   try{target=readPeriod()}catch{updatePeriod();return}
+   if(!activePeriod){updatePeriod();return}
+   if(!samePeriod(target,activePeriod)){updatePeriod();return}
+   selectPeriod(activePeriod);
+   updateIssueLimit();
+   showActivePeriod();
+  }
+  function initPeriodControls(callbacks){
+   periodCallbacks=callbacks;
+   el('reportDate').addEventListener('change',()=>{
+    const date=el('reportDate').value, ts=Date.parse(date+'T00:00:00Z');
+    if(!Number.isFinite(ts)||new Date(ts).getUTCDay()!==6){showActivePeriod();callbacks.toast('报告日期请选择统计周期结束的周六');return}
+    try{
+     const target=fromEnd(ts);
+     selectPeriod(target);updatePeriod();
+    }catch(err){showActivePeriod();callbacks.toast(err.message)}
+   });
+   for(const id of ['reportYear','reportIssue']){
+    el(id).addEventListener('change',changePeriod);
+    el(id).addEventListener('input',()=>{
+     updateIssueLimit();
+     try{
+      if(samePeriod(readPeriod(),activePeriod))showActivePeriod();
+      else hidePeriod('请确认切换报告周期');
+     }catch(err){hidePeriod(err.message)}
+    });
+   }
+  }
+  // The caller must validate the import and approve clearing the current report first.
+  function applyNextPeriodFromPrevious(previous){
+   const target=nextPeriod(previous?.period?.year,previous?.period?.issue);
+   if(samePeriod(target,activePeriod)){
+    selectPeriod(target);
+    updateIssueLimit();
+    showActivePeriod();
+   } else periodCallbacks.startPeriod(target);
+   return target;
   }
   let template=null, templateBinding=null, deviceBinding=null, templatePending=false, stateVersion=0;
   const genericUnits=['机组01','机组02','机组03'];
@@ -109,8 +210,8 @@
     }
     stateVersion++;
   }
-  async function readWord(file) {
-    if(!file||!/\.docx$/i.test(file.name))throw new Error('请选择 .docx 文件；旧 .doc 请先在 WPS 转存');
+  async function readWord(file, previous = false) {
+    if(!file||!(previous?/\.docx?$/i:/\.docx$/i).test(file.name))throw new Error('请选择 .docx 文件；旧 .doc 请先在 WPS 转存');
     if(file.size>25*1024*1024)throw new Error('Word 文件请控制在 25 MB 以内');
     return file.arrayBuffer();
   }
@@ -120,11 +221,21 @@
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   function fields(){return [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)'),...unitFields()];}
+  // Reserve both removed unit-selector slots so v1/v2 positional keys stay stable.
+  function eachDraftField(visit) {
+    let i=0, airUnitKey;
+    for(const field of fields()){
+      if(field.id==='reportDate')continue;
+      if(field.matches?.('.air-prev'))airUnitKey=`SELECT:${i++}`;
+      visit(field,i++,field.matches?.('.air-current')?airUnitKey:undefined);
+    }
+  }
   function fieldKey(field,i){return field.id||`${field.tagName}:${i}`;}
   function saveDraft(image, time_offset, import_source, derived_rows) {
-    const values=Object.fromEntries(fields().map((field,i)=>[fieldKey(field,i),field.value]));
+    const values={};
+    eachDraftField((field,i)=>{values[fieldKey(field,i)]=field.value;});
     period(Number(values.reportYear),Number(values.reportIssue));
-    download(new Blob([JSON.stringify({format:'weekly-report-web-v2',values,image,time_offset,import_source,derived_rows,devices:deviceBinding,template_sha256:templateBinding?.sha256})],{type:'application/json;charset=utf-8'}),'周报草稿.json');
+    download(new Blob([JSON.stringify({format:'weekly-report-web-v2',calendar:'saturday',values,image,time_offset,import_source,derived_rows,devices:deviceBinding,template_sha256:templateBinding?.sha256})],{type:'application/json;charset=utf-8'}),'周报草稿.json');
   }
   function goodImage(url){return typeof url==='string'&&/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(url)&&url.length<=12*1024*1024;}
   async function restore(file,callbacks,isCurrent) {
@@ -135,7 +246,14 @@
     const legacy=draft?.format==='weekly-report-web-v1';
     if((!legacy&&draft?.format!=='weekly-report-web-v2')||!draft.values||typeof draft.values!=='object'||Array.isArray(draft.values))throw new Error('请选择本网页版下载的 JSON 草稿');
     if(templatePending)throw new Error('请等模板校验完成后再恢复草稿');
-    const selected=period(Number(draft.values.reportYear),Number(draft.values.reportIssue));
+    const y=Number(draft.values.reportYear), n=Number(draft.values.reportIssue);
+    let selected;
+    if(draft.calendar==='saturday')selected=period(y,n);
+    else {
+      issueCount(y);
+      if(!Number.isInteger(n)||n<1||n>(isoMonday(y+1)-isoMonday(y))/(7*DAY))throw new Error('旧草稿期次无效');
+      selected=fromEnd(isoMonday(y)+(7*(n-1)+5)*DAY);
+    }
     let savedDevices=draft.devices?identity(draft.devices):null;
     if(legacy&&draft.values.stationName&&Array.isArray(draft.unitNames)&&draft.unitNames.some((id,i)=>id!==genericUnits[i]))savedDevices=identity({station:draft.values.stationName,compressor_ids:draft.unitNames});
     const sha256=draft.template_sha256;
@@ -143,7 +261,7 @@
     let snapshot=null;
     if(draft.time_offset!=null){
       const {now,year,issue}=draft.time_offset;
-      if(typeof now!=='string'||!Number.isFinite(Date.parse(now))||year!==selected.year||issue!==selected.issue)throw new Error('草稿的补时时间与期次不匹配');
+      if(typeof now!=='string'||!Number.isFinite(Date.parse(now))||year!==y||issue!==n)throw new Error('草稿的补时时间与期次不匹配');
       snapshot=offset(new Date(now),selected);
     }
     const source=draft.import_source;
@@ -152,10 +270,11 @@
     stateVersion++;
     if(!keep){template=null;templateBinding=sha256?{sha256}:null;el('webTemplate').value='';el('templateStatus').textContent='请选择与草稿一致的原始 WPS 模板';}
     deviceBinding=savedDevices;
-    fields().forEach((field,i)=>{
+    eachDraftField((field,i,airUnitKey)=>{
       const key=fieldKey(field,i), legacyKey=field.id==='compressorFaultUnit'?`SELECT:${i}`:key;
-      const val=Object.hasOwn(draft.values,key)?draft.values[key]:draft.values[legacyKey];
-      if(field.id!=='reportPeriod')field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
+      let val=Object.hasOwn(draft.values,key)?draft.values[key]:draft.values[legacyKey];
+      if(airUnitKey && draft.values[airUnitKey]==='second' && typeof val==='string' && val.trim() && Number.isFinite(Number(val)))val=String(Number(val)/3600);
+      if(!['reportPeriod','reportDate'].includes(field.id))field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
     });
     if(!Object.hasOwn(draft.values,'meetingWork')){
       const old=el('workText').value;
@@ -175,6 +294,7 @@
       if(!Object.hasOwn(draft.values,'unitName1'))unitFields().forEach((field,i)=>field.value=savedDevices.compressor_ids[i]);
       if(!Object.hasOwn(draft.values,'unitName1')&&!el('stationName').value)el('stationName').value=savedDevices.station;
     }
+    selectPeriod(selected);
     syncLabels();
     el('nextWork').value=withTraining(el('nextWork').value);
     callbacks.onImage(goodImage(draft.image)?draft.image:'');
@@ -210,6 +330,7 @@
     throw new Error('网页版不支持该操作');
   }
   function init(callbacks) {
+    initPeriodControls(callbacks);
     const current=currentPeriod();
     for(let n=MIN_YEAR;n<=MAX_YEAR;n++)el('reportYear').add(new Option(`${n} 年`,n));
     el('reportYear').value=current?.year??'';el('reportIssue').value=current?.issue??'';
@@ -247,9 +368,9 @@
     });
     callbacks.updatePeriod(); callbacks.refreshTimeOffset(); callbacks.renderPreviews();
   }
-  window.ReportDates={period,nextPeriod,issueCount,offset};
+  window.ReportDates={period,nextPeriod,issueCount,offset,sourcePeriod};
   function unboundReadings(){
     return [...document.querySelectorAll('#page-compressor input,#page-runtime input,#page-compressor textarea,#page-runtime textarea')].some(f=>!f.readOnly&&!f.matches('[data-unit-name],[data-station-mirror]')&&f.value!==f.defaultValue&&f.value!=='');
   }
-  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,stateVersion:()=>stateVersion,station:stationName,unit:id=>unitNames()[genericUnits.indexOf(id)]??id};
+  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,applyNextPeriodFromPrevious,updatePeriod,requireActivePeriod,samePeriod,selectPeriod,activePeriod:()=>activePeriod,stateVersion:()=>stateVersion,station:stationName,unit:id=>unitNames()[genericUnits.indexOf(id)]??id};
 })();

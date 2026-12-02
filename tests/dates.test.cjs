@@ -56,10 +56,10 @@ test('browser period API and direct Word export report identical validation erro
     await assert.rejects(window.ReportBrowser.request('/api/export', {year, issue}), sameError);
     await assert.rejects(window.ReportWord.exportDocx(null, {year, issue}), sameError);
   }
-  const p = await window.ReportBrowser.request('/api/period', {year: '2020', issue: '53'});
-  assert.equal(p.start, '2020-12-27');
-  assert.equal(p.end, '2021-01-02');
-  await assert.rejects(window.ReportWord.exportDocx(null, {year: 2020, issue: 53}), /DOCX ZIP/);
+  const p = await window.ReportBrowser.request('/api/period', {year: '2028', issue: '53'});
+  assert.equal(p.start, '2028-12-24');
+  assert.equal(p.end, '2028-12-30');
+  await assert.rejects(window.ReportWord.exportDocx(null, {year: 2028, issue: 53}), /DOCX ZIP/);
 });
 
 test('invalid issue removes stale dates and prevents either Word export or rollover', async t => {
@@ -86,7 +86,7 @@ test('invalid issue removes stale dates and prevents either Word export or rollo
 
 test('confirmed next report clears prior-period content; cancel leaves it untouched', async t => {
   const {window, get, select, choose} = editor(t);
-  choose(2020, 53);
+  choose(2020, 52);
   window.ReportBrowser.bindPrevious({station: '测试', compressor_ids: ['AA', 'BB', 'CC']});
   window.setImportSource({filename: 'old.docx', sha256: '0'.repeat(64)});
   const imageInput = get('imageInput');
@@ -111,15 +111,15 @@ test('confirmed next report clears prior-period content; cancel leaves it untouc
   assert.match(message, /2021.*第\s*1\s*期/);
   assert.match(message, /清空.*下载草稿/);
   assert.equal(get('reportYear').value, '2020');
-  assert.equal(get('reportIssue').value, '53');
+  assert.equal(get('reportIssue').value, '52');
   assert.equal(get('workText').value, 'OLD_BODY');
   assert.equal(window.collectData().image_data, 'data:image/png;base64,AAAA');
   window.confirm = () => true;
   select('.new-report').click();
   assert.equal(get('reportYear').value, '2021');
   assert.equal(get('reportIssue').value, '1');
-  assert.equal(get('signDate').value, '2021-01-09');
-  assert.equal(window.collectData().time_offset.period_end, '2021-01-09T07:00:00.000Z');
+  assert.equal(get('signDate').value, '2021-01-02');
+  assert.equal(window.collectData().time_offset.period_end, '2021-01-02T07:00:00.000Z');
   for (const id of ['workText', 'rawWorkText', 'imageCaption', 'reportPrefix', 'preparedBy', 'leakFound']) assert.equal(get(id).value, '', id);
   assert.doesNotMatch(get('promptText').value, /OLD_/);
   assert.doesNotMatch(get('importSource').textContent, /old\.docx/);
@@ -151,24 +151,23 @@ test('rollover follows 52-issue years and leaves the last supported year unchang
   assert.equal(get('workText').value, 'KEEP');
 });
 
-test('manual selection cannot relabel the old report without the same confirmation', async t => {
-  const {window, get, choose, change} = editor(t);
-  choose(2025, 2);
-  get('workText').value = 'OLD_BODY';
-  window.confirm = () => false;
-  change('reportIssue', '3');
-  assert.equal(get('reportIssue').value, '2');
-  assert.equal(get('workText').value, 'OLD_BODY');
-  window.confirm = () => true;
-  change('reportIssue', '3');
-  assert.equal(get('signDate').value, '2025-01-18');
-  assert.equal(get('workText').value, '');
+test('manual dates update the linked period and signature without clearing work', t => {
+ const {get,choose,change}=editor(t);
+ choose(2025,2);
+ get('workText').value='KEEP';
+ change('reportDate','2025-01-18');
+ assert.equal(get('reportIssue').value,'3');
+ assert.equal(get('signDate').value,'2025-01-18');
+ assert.equal(get('workText').value,'KEEP');
+ change('reportIssue','4');
+ assert.equal(get('reportDate').value,'2025-01-25');
+ assert.equal(get('workText').value,'KEEP');
 });
 
 test('updatePeriod(false) shows a restored period without rewriting saved fields', async t => {
   const {window, get, select} = editor(t);
-  get('reportYear').value = '2020';
-  get('reportIssue').value = '53';
+  get('reportYear').value = '2021';
+  get('reportIssue').value = '1';
   get('signDate').value = '2021-01-05';
   select('.air-current').value = '80';
   get('airA').value = '84';
@@ -179,3 +178,48 @@ test('updatePeriod(false) shows a restored period without rewriting saved fields
   assert.equal(get('airA').value, '84');
   assert.equal(get('workText').value, 'SAVED');
 });
+
+test('validated previous import applies the next period across a year boundary', t => {
+  const {window, get} = editor(t);
+  const previous = {period: {year: 2020, issue: 52}};
+  get('workText').value = 'OLD';
+  const next = window.ReportBrowser.applyNextPeriodFromPrevious(previous);
+  assert.equal(next.year, 2021);
+  assert.equal(next.issue, 1);
+  assert.equal(get('reportPeriod').value, '2020年12月27日 ～ 2021年1月2日');
+  assert.equal(get('signDate').value, '2021-01-02');
+  assert.equal(get('workText').value, '');
+  assert.equal(window.collectData().time_offset.period_end, '2021-01-02T07:00:00.000Z');
+  get('signDate').value = '2021-01-10';
+  window.ReportBrowser.applyNextPeriodFromPrevious(previous);
+  assert.equal(get('signDate').value, '2021-01-10');
+  assert.throws(() => window.ReportBrowser.applyNextPeriodFromPrevious({period: {year: 2025, issue: 53}}), /52/);
+  assert.throws(() => window.ReportBrowser.applyNextPeriodFromPrevious({period: {year: 2099, issue: 53}}), /2099/);
+  assert.equal(get('reportYear').value, '2021');
+});
+
+test('manual year edits immediately invalidate stale dates before confirmation', t => {
+  const {window, get, choose, change} = editor(t);
+  choose(2020, 52);
+  get('reportYear').value = '2025';
+  get('reportYear').dispatchEvent(new window.Event('input', {bubbles: true}));
+  assert.equal(get('reportPeriod').value, '');
+  assert.equal(get('reportIssue').max, '52');
+  window.confirm = () => false;
+  change('reportIssue', '52');
+  assert.equal(get('reportYear').value, '2025');
+  assert.equal(get('signDate').value, '2025-12-27');
+});
+
+ test('Saturday ownership covers three year boundaries and recognizes old ISO labels',t=>{
+ const {window}=editor(t), d=window.ReportDates;
+ for(const [y,n,end] of [[2026,52,'2027-01-02'],[2027,52,'2028-01-01'],[2028,53,'2029-01-06']]){
+  assert.equal(d.issueCount(y),n);
+  assert.equal(d.nextPeriod(y,n).end,end);
+  assert.equal(d.nextPeriod(y,n).issue,1);
+ }
+ const lines=['（2026年12月27日～2027年1月2日）'];
+ assert.equal(d.sourcePeriod(2026,53,lines).legacyNumber,true);
+ assert.equal(d.sourcePeriod(2027,1,lines).end,'2027-01-02');
+ assert.throws(()=>d.sourcePeriod(2026,52,lines),/期号不符/);
+ });
