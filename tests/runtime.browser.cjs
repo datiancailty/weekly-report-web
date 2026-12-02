@@ -375,18 +375,78 @@ browserTest('leak zero action updates counters and preview without changing deta
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic result/);
 });
 
+browserTest('air standby separates weekly increase from cumulative hours', async page => {
+  await nav(page, 'runtime');
+  await page.locator('#toggleAirCalc').click();
+  const row = page.locator('.air-calc-row[data-unit="B"]');
+  await row.locator('.air-status').selectOption('备用');
+  await fill(row, {'.air-prev':'100', '.air-current':'112'});
+  assert.equal(await row.locator('.air-projected').inputValue(), '12');
+  assert.equal(await row.locator('.air-total').inputValue(), '112');
+  await row.locator('.air-status').selectOption('运行');
+  const offset=Number(await row.locator('.air-offset').inputValue());
+  assert.ok(offset>0);
+  assert.ok(Math.abs(Number(await row.locator('.air-projected').inputValue())-(12+offset))<0.011);
+  await row.locator('.air-status').selectOption('备用');
+  await row.locator('.air-unit').selectOption('second');
+  await row.locator('.air-current').fill('401400');
+  assert.equal(await row.locator('.air-projected').inputValue(), '11.5');
+  await row.locator('.air-prev').fill('');
+  assert.equal(await row.locator('.air-projected').inputValue(), '');
+  await row.locator('.air-prev').fill('113');
+  assert.equal(await row.locator('.air-total').inputValue(), '');
+  assert.match(await page.locator('#airReadingsError').textContent(), /低于上次累计/);
+});
+
+browserTest('air rounded Word baseline does not falsely reject a higher reading', async page => {
+  const result=await page.evaluate(async()=>{
+    const year=2026, issue=34;
+    const {blob}=await ReportBrowser.request('/api/export',{year,issue,compressors:[],air_b:'113'});
+    const previous=await ReportWord.importPrevious(await blob.arrayBuffer(),'synthetic.docx');
+    const input={previous_total:previous.air_b,current_total:'112.7',input_unit:'hour'};
+    const hours=ReportWord.airHours(input.previous_total,input.current_total,input.input_unit,0,true);
+    const next=await ReportBrowser.request('/api/export',{year,issue:35,compressors:[],air_b:'113',air_calculation:[input],import_source:previous.import_source});
+    return {prior:previous.air_b,hours,filename:next.filename};
+  });
+  assert.equal(result.prior,'113');
+  assert.equal(result.hours.added,null);
+  assert.match(result.hours.note,/取整/);
+  assert.match(result.filename,/第35期/);
+});
+
+browserTest('temperature preview and Word validation use the same decimal values', async page => {
+  await nav(page, 'stats');
+  await fill(page, {'#tempHigh':'16.67','#tempLow':'16.88'});
+  await assert.rejects(page.evaluate(()=>ReportBrowser.request('/api/export',{year:2026,issue:34,compressors:[],temp_high:'16.67',temp_low:'16.88'})),/最高值.*最低值/);
+  await page.locator('#tempHigh').fill('16.88');
+  const expected='本周地温检测的最高值：16.88℃\n本周地温检测的最低值：16.88℃';
+  assert.equal(await page.locator('#preview-6 tbody td').nth(1).textContent(),expected);
+  assert.equal(await page.locator('#temperatureError').textContent(),'');
+  const exported=await page.evaluate(async()=>{
+    const {blob}=await ReportBrowser.request('/api/export',{year:2026,issue:34,compressors:[],temp_high:'16.88',temp_low:'16.88'});
+    const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+    const cell=xml.getElementsByTagNameNS('*','tbl')[9].getElementsByTagNameNS('*','tr')[1].getElementsByTagNameNS('*','tc')[1];
+    return [...cell.getElementsByTagNameNS('*','p')].map(p=>p.textContent).join('\n');
+  });
+  assert.equal(exported,expected);
+});
+
 browserTest('drain zero action updates count, measures and preview without changing detail', async page => {
   await nav(page, 'station');
   const drain = page.locator('#drainCard');
   await fill(drain, { '#drainCount': '8', '#drainSegment': 'synthetic segment', '#drainDate': '2026-08-15', '#drainDescription': 'synthetic description' });
-  for (const field of await drain.locator('.drain-grid input').all()) await field.fill('7.5');
+  for (const field of await drain.locator('.drain-grid input[data-zero]').all()) await field.fill('7.5');
   await page.locator('#leakFound').fill('15');
   await drain.getByRole('button', {name: '一键全 0'}).click();
   assert.deepEqual(await values(drain.locator('#drainSegment,#drainDate,#drainDescription')), ['synthetic segment', '2026-08-15', 'synthetic description']);
-  assert.deepEqual(await values(drain.locator('#drainCount,.drain-grid input')), Array(9).fill('0'));
+  assert.deepEqual(await values(drain.locator('#drainCount,.drain-grid input[data-zero]')), Array(9).fill('0'));
   assert.equal(await page.locator('#leakFound').inputValue(), '15');
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /排污作业0次/);
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic segment/);
+  assert.equal(await drain.locator('tbody tr').count(), 7);
+  assert.equal(await page.locator('.drain-preview tr').count(), 7);
+  assert.equal(await page.locator('.drain-preview tr').nth(3).locator('th').getAttribute('colspan'), '9');
 });
 
 browserTest('unsupported add/carry actions are gone and each fixed stop row still supports clearing', async page => {
@@ -394,11 +454,12 @@ browserTest('unsupported add/carry actions are gone and each fixed stop row stil
   assert.equal(await page.getByRole('button', {name: /添加记录/}).count(), 0);
   const rows = page.locator('.unit-block');
   assert.equal(await rows.count(), 3);
+  assert.equal(await page.locator('.normal-stop-preview tr').count(), 8);
   for (const row of await rows.all()) assert.equal(await row.locator('.mini-row').count(), 1);
   await rows.nth(1).locator('input[type=date]').fill('2026-08-12');
   await rows.nth(1).getByRole('button', {name: '一键全空', exact: true}).click();
   assert.deepEqual(await values(rows.nth(1).locator('input')), Array(4).fill(''));
   await nav(page, 'station');
   assert.equal(await page.getByRole('button', {name: '沿用上一期', exact: true}).count(), 0);
-  assert.equal(await page.locator('#drainCard .drain-grid input').count(), 8);
+  assert.equal(await page.locator('#drainCard .drain-grid input[data-zero]').count(), 8);
 });

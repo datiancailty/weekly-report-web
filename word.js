@@ -280,6 +280,21 @@
     return parts[1] && abs ? `-${abs}` : String(abs);
   };
   const magnitude = (record, key, fallback = 0) => rounded(value(record, key, fallback));
+  function temperature(high, low) {
+    const values = [high, low].map(v => String(v ?? '').trim());
+    const invalid = values.some(v => v && (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(v) || !Number.isFinite(Number(v))));
+    const error = invalid ? '地温最高值和最低值须填写有效十进制数字（或留空）' : values.every(Boolean) && Number(values[0]) < Number(values[1]) ? '地温最高值必须大于或等于最低值' : '';
+    return {error, text: `本周地温检测的最高值：${values[0]}℃\n本周地温检测的最低值：${values[1]}℃`};
+  }
+  function airHours(previous, current, unit, offset, roundedBaseline = false) {
+    const read = v => String(v ?? '').trim() === '' ? null : Number(v);
+    const prior = read(previous), raw = read(current);
+    const measured = raw === null ? null : raw / (unit === 'second' ? 3600 : 1);
+    const roundedOverlap = roundedBaseline && Number.isInteger(prior) && measured !== null && measured >= 0 && measured < prior && Math.round(measured) === prior;
+    const error = [prior, measured, offset].some(v => v !== null && (!Number.isFinite(v) || v < 0)) ? '空压机读数和补时必须为非负数字' : prior !== null && measured !== null && measured < prior && !roundedOverlap ? '空压机当前读数低于上次累计，请核对读数或确认仪表是否更换' : '';
+    const total = !error && measured !== null ? measured + offset : null;
+    return {error, note: roundedOverlap ? '上期 Word 累计为取整值，无法准确计算本期新增；可填入实际的上期读数' : '', added: total !== null && prior !== null && !roundedOverlap ? total - prior : null, total};
+  }
   function checkHours(values, mode) {
     const invalid = [], parsed = [];
     for (const [i, val] of values.entries()) {
@@ -527,6 +542,12 @@
     const readings = [data.compressor_calculation,data.air_calculation,data.generator_calculation].flatMap(rows=>
       (rows ?? []).flatMap(row=>[row.previous_total,row.current_total,row.previous_since_fault]));
     requireThat(!checkHours(readings).error, '累计时间计算栏的原始读数必须是非负十进制数字（或留空）');
+    const ground = temperature(data.temp_high, data.temp_low);
+    requireThat(!ground.error, ground.error);
+    for (const reading of data.air_calculation ?? []) {
+      const result = airHours(reading.previous_total, reading.current_total, reading.input_unit, 0, Boolean(data.import_source));
+      requireThat(!result.error, result.error);
+    }
     const pkg = await openPackage(bytes);
     const {body} = pkg;
     const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding, drainOffset} = templateLayout(pkg);
@@ -615,7 +636,7 @@
       row(7, i + 2, [unit, value(item, 'status', '备用'), magnitude(item, 'week', ''), magnitude(item, 'total', ''), value(item, 'reason')]);
       row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[canonical], key))]);
     });
-    row(9, 1, [stationLabel, `本周地温检测的最高值：${magnitude(data, 'temp_high', '')}℃\n本周地温检测的最低值：${magnitude(data, 'temp_low', '')}℃`]);
+    row(9, 1, [stationLabel, ground.text]);
     row(10, 1, ['1', stationLabel, ...Array.from({length: 6}, (_, i) => `${rounded(data.rates?.[i] ?? 100)}%`)]);
     row(11, 1, [stationLabel, value(data, 'work_text')]);
     row(12, 1, [stationLabel, value(data, 'next_work')]);
@@ -631,5 +652,5 @@
     return {blob, filename: `${prefix ? `${prefix} ` : ''}${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
-  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName});
+  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded});
 })();
