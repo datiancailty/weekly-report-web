@@ -75,7 +75,7 @@
     });
   }
   function identity(info) {
-    const station=safeName(info?.station).replace(/站$/,'').trim();
+    const station=window.ReportWord.stationName(safeName(info?.station));
     const units=Array.isArray(info?.compressor_ids)?info.compressor_ids.map(s=>safeName(s,32)):[];
     if(!station||units.length!==3||units.some(s=>!s)||new Set(units).size!==3)throw new Error('无法确认文件的站场及三台压缩机编号');
     return {station,compressor_ids:units};
@@ -87,7 +87,7 @@
     if(deviceBinding&&!sameDevices(deviceBinding,candidate))throw new Error('站场或机组编号/顺序不匹配；原有读数未更改');
   }
   function formIdentity() {
-    return {station:stationName().replace(/站$/,'').trim(), compressor_ids:unitNames()};
+    return {station:window.ReportWord.stationName(stationName()), compressor_ids:unitNames()};
   }
   function bindDevices(candidate, adoptDefaults=false) {
     if(adoptDefaults && !deviceBinding){

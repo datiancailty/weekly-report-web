@@ -146,10 +146,13 @@ browserTest('renamed Word carries compressor totals into the next period with th
   let rejectTemplate=false;
   page.on('dialog', dialog => rejectTemplate && dialog.message().includes('与内置母版不同') ? dialog.dismiss() : dialog.accept());
   const bytes = await page.evaluate(async () => {
+    document.querySelector('#stationName').value='WKC3站站';
     document.querySelector('#unitName2').value='TEST-B';
     const {blob}=await window.ReportBrowser.request('/api/export',{year:2026,issue:34,compressors:[{unit:'机组01',total:'100'},{unit:'机组02',total:'200'},{unit:'机组03',total:'300'}]});
     return [...new Uint8Array(await blob.arrayBuffer())];
   });
+  const parsedStation=await page.evaluate(async bytes=>(await window.ReportWord.importPrevious(Uint8Array.from(bytes).buffer,'review.docx')).station,bytes);
+  assert.equal(parsedStation,'WKC3');
   const previous={name:'review.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(bytes)};
   await page.locator('#reportIssue').fill('35');
   await page.locator('#reportIssue').press('Tab');

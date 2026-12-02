@@ -224,7 +224,7 @@
     return {cell, text, compressors, generators, drainOffset, station: stationName(text(0, 2, 0))};
   }
 
-  const stationName = raw => typeof raw === 'string' ? raw.trim().replace(/站$/, '').trim() : '';
+  const stationName = raw => typeof raw === 'string' ? raw.trim().replace(/(?:\s*站)+$/u, '').trim() : '';
 
   const decimal = '-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)';
   const numberIn = (text, fallback = 0) => {
@@ -631,5 +631,5 @@
     return {blob, filename: `${prefix ? `${prefix} ` : ''}${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
-  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours});
+  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName});
 })();
