@@ -204,6 +204,9 @@
     });
   }
 
+  const validCompressorIds = ids => Array.isArray(ids) && ids.length === 3 &&
+    ids.every(unit => typeof unit === 'string' && /^[\p{L}\p{N}_ -]{1,32}$/u.test(unit) && unit === unit.trim()) && new Set(ids).size === 3;
+
   function reportLayout(body, exact = false) {
     const tables = wc(body, 'tbl');
     requireThat(tables.length >= 13 && (!exact || tables.length === 13), badLayout);
@@ -214,7 +217,7 @@
     requireThat(/空压机/.test(text(6, 0, 1)) && /可用率|完好率/.test(text(10, 0, 2)) && /本周.*工作/.test(text(11, 0, 1)) && /下周.*工作/.test(text(12, 0, 1)), badLayout);
     const compressors = [2, 3, 4].map(r => text(0, r, 1));
     const generators = [2, 3, 4, 5].map(r => text(7, r, 0));
-    requireThat(compressors.every(unit => /^[\p{L}\p{N}_ -]{1,32}$/u.test(unit)) && new Set(compressors).size === 3 &&
+    requireThat(validCompressorIds(compressors) &&
       generators.slice(0, 3).every((unit, i) => new RegExp(`^${i + 1}[#＃].*发电机`).test(unit)) && /柴油发电机/.test(generators[3]), badLayout);
     const drainOffset = grid[4].length - rowsRequired[4];
     if (exact) requireThat(/^全线排污量统计/.test(text(4, 2 + drainOffset, 0)) && /本周/.test(text(4, 3 + drainOffset, 2)) && (!drainOffset || text(4, 2, 0) === '2'), badLayout);
@@ -528,9 +531,9 @@
     const {body} = pkg;
     const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding, drainOffset} = templateLayout(pkg);
     const labels = data.compressor_labels;
-    requireThat(labels === undefined || (Array.isArray(labels) && labels.length === 3 && labels.every(name => typeof name === 'string' && name.length <= 32)), '机组编号无效');
+    requireThat(labels === undefined || validCompressorIds(labels), '正式导出需要填写三个不同的机组编号，仅支持字母、数字、空格、下划线和连字符');
     const station = labels ? stationName(data.station) : stationName(data.station) || templateStation;
-    requireThat((labels || station) && station.length <= 50 && !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(station), '站场名称无效');
+    requireThat(station && station.length <= 50 && !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(station), '站场名称无效');
     const stationLabel = station ? `${station}站` : '';
 
     if (!drainOffset) replaceWhiteShading(body);

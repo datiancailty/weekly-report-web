@@ -101,10 +101,10 @@
   function bindPrevious(info) {
     if(templatePending)throw new Error('请等模板校验完成后再导入');
     const candidate=identity(info);
-    assertDevices(candidate);
     if(!deviceBinding && !unboundReadings() && [el('stationName'),...unitFields()].every(field=>field.value===field.defaultValue))bindDevices(candidate,true);
     else {
       if(!sameDevices(formIdentity(),candidate))throw new Error('当前填写的站场或机组编号与上一期不一致');
+      if(deviceBinding && !sameDevices(deviceBinding,candidate) && !window.confirm(`上一期报告的设备编号与原绑定不同，但与当前表单一致。请确认站场及三台机组的顺序对应同一批设备，再导入累计读数。`))throw new Error('已取消导入，原有读数未更改');
       bindDevices(candidate);
     }
     stateVersion++;
@@ -148,9 +148,9 @@
     }
     const source=draft.import_source;
     if(source!=null&&(!safeName(source.filename,255)||typeof source.sha256!=='string'||!(/^[a-f0-9]{64}$/).test(source.sha256)||typeof source.imported_at!=='string'||!Number.isFinite(Date.parse(source.imported_at))))throw new Error('草稿的导入来源无效');
-    const keep=template&&savedDevices&&templateBinding&&sameDevices(savedDevices,templateBinding)&&(!sha256||sha256===templateBinding.sha256);
+    const keep=template&&savedDevices&&templateBinding&&(sha256?sha256===templateBinding.sha256:sameDevices(savedDevices,templateBinding));
     stateVersion++;
-    if(!keep){template=null;templateBinding=sha256?{...savedDevices,sha256}:null;el('webTemplate').value='';el('templateStatus').textContent='请选择与草稿一致的原始 WPS 模板';}
+    if(!keep){template=null;templateBinding=sha256?{sha256}:null;el('webTemplate').value='';el('templateStatus').textContent='请选择与草稿一致的原始 WPS 模板';}
     deviceBinding=savedDevices;
     fields().forEach((field,i)=>{
       const key=fieldKey(field,i), legacyKey=field.id==='compressorFaultUnit'?`SELECT:${i}`:key;
@@ -191,13 +191,14 @@
         const candidate={...identity(await window.ReportWord.inspectTemplate(bytes)),sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')};
         if(version!==stateVersion)throw new Error('模板状态已改变，请重新导出');
         if(templateBinding&&templateBinding.sha256!==candidate.sha256)throw new Error('请选择草稿原用的本机模板');
-        assertDevices(candidate);
+        if(!templateBinding && deviceBinding && !sameDevices(deviceBinding,candidate) && !window.confirm('已导入的设备与内置母版不同。使用内置母版时保留当前站场及机组编号，累计读数按原行顺序写入；如需使用本机母版，请取消并先选择模板。是否继续？'))throw new Error('已取消导出；可先选择本机 Word 模板');
         if(!deviceBinding && unboundReadings() && !window.confirm(`请确认已填读数属于 ${candidate.station}站（${candidate.compressor_ids.join('、')}）。`))throw new Error('已取消导出，原有内容未更改');
-        bindDevices(candidate); template=bytes; templateBinding=candidate;
+        if(!deviceBinding)bindDevices(candidate);
+        template=bytes; templateBinding=candidate;
         el('templateStatus').textContent='已就绪：内置空白母版';
       }
       if(templatePending||!template)throw new Error('请先在「00 基本信息」选择并校验原 WPS .docx 模板');
-      if(!deviceBinding||!sameDevices(deviceBinding,templateBinding))throw new Error('请核对站场及机组与模板是否一致');
+      if(!deviceBinding||!templateBinding)throw new Error('请核对站场及机组与模板是否一致');
       const prefix=el('reportPrefix').value.trim();
       if(prefix&&!/^\d{1,8}$/.test(prefix))throw new Error('文件编号前缀只能填写 1 至 8 位数字');
       const labels=formIdentity();
@@ -227,10 +228,10 @@
         const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
         const candidate={...identity(info),sha256};
         if(input.files[0]!==file||version!==stateVersion)return;
-        assertDevices(candidate);
+        if(!templateBinding)assertDevices(candidate);
         if(templateBinding&&templateBinding.sha256!==candidate.sha256)throw new Error('与原模板指纹不一致。请选回原文件；如确需换模板，请保存草稿后开启新页面');
         if(!deviceBinding&&unboundReadings()&&!window.confirm(`已有填写内容，请确认读数确属 ${candidate.station}站（${candidate.compressor_ids.join('、')}）。是否绑定？`))throw new Error('已取消绑定，原有内容未更改');
-        template=bytes;templateBinding=candidate;bindDevices(candidate,true);
+        template=bytes;templateBinding=candidate;if(!deviceBinding)bindDevices(candidate,true);
         status.textContent=`已就绪：${file.name}`; callbacks.renderPreviews();
       }catch(err){if(input.files[0]===file&&version===stateVersion){input.value='';status.textContent=(template?'仍使用原模板；':'')+'未采用：'+err.message;callbacks.toast(err.message);}}
       finally{if(version===stateVersion)templatePending=false;}

@@ -128,6 +128,57 @@ browserTest('renamed equipment and stop records keep their positions in exported
   assert.match(tables[2], /TEST-B.*fault test/s);
 });
 
+browserTest('invalid equipment labels stay editable but cannot produce a non-importable report', async page => {
+  const results = await page.evaluate(async () => {
+    const results=[];
+    for(const [station, unit] of [['','CC401'],['WKC3',''],['WKC3','CC402'],['WKC3','CC/401']]){
+      document.querySelector('#stationName').value=station;
+      document.querySelector('#unitName1').value=unit;
+      try { await window.ReportBrowser.request('/api/export',{year:2026,issue:30,compressors:[]});results.push('exported'); }
+      catch(e){results.push(e.message);}
+    }
+    return results;
+  });
+  assert.equal(results.filter(x=>x==='exported').length,0);
+});
+
+browserTest('renamed Word carries compressor totals into the next period with the same default template', async page => {
+  let rejectTemplate=false;
+  page.on('dialog', dialog => rejectTemplate && dialog.message().includes('与内置母版不同') ? dialog.dismiss() : dialog.accept());
+  const bytes = await page.evaluate(async () => {
+    document.querySelector('#unitName2').value='TEST-B';
+    const {blob}=await window.ReportBrowser.request('/api/export',{year:2026,issue:34,compressors:[{unit:'机组01',total:'100'},{unit:'机组02',total:'200'},{unit:'机组03',total:'300'}]});
+    return [...new Uint8Array(await blob.arrayBuffer())];
+  });
+  const previous={name:'review.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(bytes)};
+  await page.locator('#reportIssue').fill('35');
+  await page.locator('#reportIssue').press('Tab');
+  await nav(page, 'compressor');
+  await page.locator('#unitName2').fill('WRONG-B');
+  await nav(page, 'basic');
+  await page.locator('#previousReportInput').setInputFiles(previous);
+  await page.getByText(/导入失败：当前填写的站场或机组编号与上一期不一致/).waitFor();
+  assert.deepEqual(await page.locator('.calc-prev-total').evaluateAll(a=>a.map(e=>e.value)),['','','']);
+  await nav(page, 'compressor');
+  await page.locator('#unitName2').fill('TEST-B');
+  await nav(page, 'basic');
+  await page.locator('#previousReportInput').setInputFiles(previous);
+  await page.waitForFunction(()=>document.querySelector('#importSource').textContent.includes('review.docx'));
+  assert.deepEqual(await page.locator('.calc-prev-total').evaluateAll(a=>a.map(e=>e.value)),['100','200','300']);
+  assert.equal(await page.locator('#unitName2').inputValue(),'TEST-B');
+  assert.match(await page.evaluate(async ()=>(await window.ReportBrowser.request('/api/export',{year:2026,issue:35,compressors:[]})).filename), /第35期/);
+  await page.reload();
+  await page.locator('#reportIssue').fill('35');
+  await page.locator('#reportIssue').press('Tab');
+  await page.locator('#previousReportInput').setInputFiles(previous);
+  await page.waitForFunction(()=>document.querySelector('#importSource').textContent.includes('review.docx'));
+  assert.equal(await page.locator('#unitName2').inputValue(),'TEST-B');
+  rejectTemplate=true;
+  await assert.rejects(page.evaluate(()=>window.ReportBrowser.request('/api/export',{year:2026,issue:35,compressors:[]})), /已取消导出/);
+  rejectTemplate=false;
+  assert.match(await page.evaluate(async ()=>(await window.ReportBrowser.request('/api/export',{year:2026,issue:35,compressors:[]})).filename), /第35期/);
+});
+
 const nav = (page, section) => page.locator(`[data-page="${section}"]`).click();
 const values = locator => locator.evaluateAll(fields => fields.map(field => field.value));
 async function fill(scope, data) {
