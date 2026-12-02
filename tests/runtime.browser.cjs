@@ -45,6 +45,20 @@ function browserTest(name, exercise) {
     }
   });
 }
+browserTest('default blank master exports without selecting any file', async page => {
+  const summary = await page.evaluate(async () => {
+    const {blob, filename} = await window.ReportBrowser.request('/api/export', {year: 2026, issue: 30, compressors: [], compressor_fault: {}});
+    const zip = await window.JSZip.loadAsync(await blob.arrayBuffer());
+    const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+    const tables = doc.getElementsByTagNameNS('*', 'tbl');
+    return {filename, tables: tables.length, drainRows: tables[4].getElementsByTagNameNS('*', 'tr').length};
+  });
+  assert.match(summary.filename, /第30期/);
+  assert.equal(summary.tables, 13);
+  assert.equal(summary.drainRows, 7);
+  assert.match(await page.locator('#templateStatus').textContent(), /已就绪：内置空白母版/);
+});
+
 const nav = (page, section) => page.locator(`[data-page="${section}"]`).click();
 const values = locator => locator.evaluateAll(fields => fields.map(field => field.value));
 async function fill(scope, data) {

@@ -159,6 +159,17 @@
     if(path==='/api/period')return period(payload.year,payload.issue);
     if(path==='/api/export'){
       period(payload.year,payload.issue);
+      if(!templatePending && !template && window.ReportDefaultTemplate){
+        const version=stateVersion;
+        const bytes=Uint8Array.from(atob(window.ReportDefaultTemplate),c=>c.charCodeAt(0)).buffer;
+        const candidate={...identity(await window.ReportWord.inspectTemplate(bytes)),sha256:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')};
+        if(version!==stateVersion)throw new Error('模板状态已改变，请重新导出');
+        if(templateBinding&&templateBinding.sha256!==candidate.sha256)throw new Error('请选择草稿原用的本机模板');
+        assertDevices(candidate);
+        if(!deviceBinding && unboundReadings() && !window.confirm(`请确认已填读数属于 ${candidate.station}站（${candidate.compressor_ids.join('、')}）。`))throw new Error('已取消导出，原有内容未更改');
+        bindDevices(candidate); template=bytes; templateBinding=candidate;
+        el('templateStatus').textContent='已就绪：内置空白母版';
+      }
       if(templatePending||!template)throw new Error('请先在「00 基本信息」选择并校验原 WPS .docx 模板');
       if(!deviceBinding||!sameDevices(deviceBinding,templateBinding)||el('stationName').value!==stationName)throw new Error('请核对站场及机组与模板是否一致');
       const prefix=el('reportPrefix').value.trim();

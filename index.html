@@ -91,7 +91,7 @@
             <div><h3>导入上一期真实周报</h3><p>在浏览器读取选中的上一期 .docx，只带入上一期累计基准，不沿用上期运行时长或原因。旧 .doc 请先在 WPS 另存为 .docx，或继续使用本机版。</p><small id="importSource">尚未选择上一期周报</small></div>
             <label class="btn secondary file-button">选择往期 Word<input id="previousReportInput" type="file" accept=".docx"></label>
           </article>
-          <article class="card import-card source-card"><div class="import-icon">W</div><div><h3>选择本机 Word 模板</h3><p>选择原 WPS 转存的 .docx 模板。网页不预装模板，选中的文件不会上传；重新打开网页要重新选择。</p><small id="templateStatus">尚未选择模板</small></div><label class="btn secondary file-button">选择 .docx 模板<input id="webTemplate" type="file" accept=".docx"></label></article>
+          <article class="card import-card source-card"><div class="import-icon">W</div><div><h3>Word 导出模板</h3><p>默认使用内置空白母版，无需选文件。也可在导出前选择本机 .docx；不会上传。</p><small id="templateStatus">默认：内置空白母版</small></div><label class="btn secondary file-button">选择 .docx 模板<input id="webTemplate" type="file" accept=".docx"></label></article>
           <article class="card import-card source-card"><div class="import-icon">↥</div><div><h3>恢复网页版草稿</h3><p>选择之前由网页版下载的草稿文件。原本机版的草稿不会自动同步。</p></div><label class="btn secondary file-button">打开 JSON 草稿<input id="webDraft" type="file" accept=".json"></label></article>
           <div class="next-bar"><span><b>下一步：</b>填写压缩机组运行情况</span><button class="btn primary go" data-go="compressor">继续填写 →</button></div>
         </section>
@@ -194,8 +194,9 @@
 
   <div class="toast" id="toast"></div>
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="browser.js?v=web-3"></script>
-  <script src="word.js?v=web-3"></script>
-  <script src="app.js?v=web-3"></script>
+  <script src="default-template.js?v=web-4"></script>
+  <script src="browser.js?v=web-4"></script>
+  <script src="word.js?v=web-4"></script>
+  <script src="app.js?v=web-4"></script>
 </body>
 </html>

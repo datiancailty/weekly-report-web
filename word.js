@@ -208,7 +208,7 @@
     const tables = wc(body, 'tbl');
     requireThat(tables.length >= 13 && (!exact || tables.length === 13), badLayout);
     const grid = tables.slice(0, 13).map(tableGrid);
-    requireThat(rowsRequired.every((count, i) => exact ? grid[i].length === count : grid[i].length >= count), badLayout);
+    requireThat(rowsRequired.every((count, i) => exact ? grid[i].length === count || (i === 4 && grid[i].length === count + 1) : grid[i].length >= count), badLayout);
     const cell = (t, r, c) => { const el = grid[t]?.[r]?.[c]; requireThat(el, badLayout); return el; };
     const text = (t, r, c) => wc(cell(t, r, c), 'p').map(paragraphText).join('\n').trim();
     requireThat(/空压机/.test(text(6, 0, 1)) && /可用率|完好率/.test(text(10, 0, 2)) && /本周.*工作/.test(text(11, 0, 1)) && /下周.*工作/.test(text(12, 0, 1)), badLayout);
@@ -216,7 +216,9 @@
     const generators = [2, 3, 4, 5].map(r => text(7, r, 0));
     requireThat(compressors.every(unit => /^[\p{L}\p{N}_ -]{1,32}$/u.test(unit)) && new Set(compressors).size === 3 &&
       generators.slice(0, 3).every((unit, i) => new RegExp(`^${i + 1}[#＃].*发电机`).test(unit)) && /柴油发电机/.test(generators[3]), badLayout);
-    return {cell, text, compressors, generators, station: stationName(text(0, 2, 0))};
+    const drainOffset = grid[4].length - rowsRequired[4];
+    if (exact) requireThat(/^全线排污量统计/.test(text(4, 2 + drainOffset, 0)) && /本周/.test(text(4, 3 + drainOffset, 2)) && (!drainOffset || text(4, 2, 0) === '2'), badLayout);
+    return {cell, text, compressors, generators, drainOffset, station: stationName(text(0, 2, 0))};
   }
 
   const stationName = raw => typeof raw === 'string' ? raw.trim().replace(/站$/, '').trim() : '';
@@ -345,8 +347,8 @@
       if (rp) { const r = wordElement(cell, 'r'); r.append(rp.cloneNode(true)); p.append(r); }
       cell.append(p); paragraphs.push(p);
     }
-    while (paragraphs.length > lines.length) paragraphs.pop().remove();
-    lines.forEach((line, i) => setParagraph(paragraphs[i], line));
+    // Clear unused text without dropping the template's paragraph formatting.
+    paragraphs.forEach((paragraph, i) => setParagraph(paragraph, lines[i] ?? ''));
   }
 
 
@@ -524,12 +526,12 @@
     requireThat(!checkHours(readings).error, '累计时间计算栏的原始读数必须是非负十进制数字（或留空）');
     const pkg = await openPackage(bytes);
     const {body} = pkg;
-    const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding} = templateLayout(pkg);
+    const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding, drainOffset} = templateLayout(pkg);
     const station = stationName(data.station) || templateStation;
     requireThat(station && station.length <= 50 && !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(station), '站场名称无效');
     const stationLabel = `${station}站`;
 
-    replaceWhiteShading(body);
+    if (!drainOffset) replaceWhiteShading(body);
     if (templateStation && station !== templateStation) {
       for (const p of paragraphs.slice(0, paragraphs.indexOf(heading))) {
         if (![cover, coverDates, signDate, sign].includes(p)) replaceCoverStation(p, templateStation, station);
@@ -542,7 +544,7 @@
     const signatureGap = paragraphText(sign).match(/([^\S\r\n]+)签发[：:]/)?.[1] || '                                 ';
     setParagraph(sign, `编制：${value(data, 'prepared_by')}${signatureGap}签发：${value(data, 'signed_by')}`);
     // One page boundary only: a manual break plus pageBreakBefore can create a blank second page.
-    if (!paragraphs.slice(paragraphs.indexOf(sign), paragraphs.indexOf(heading)).some(p => all(p, W, 'br').some(br => wordAttr(br, 'type') === 'page') || one(one(p, 'pPr'), 'sectPr'))) {
+    if (!drainOffset && !paragraphs.slice(paragraphs.indexOf(sign), paragraphs.indexOf(heading)).some(p => all(p, W, 'br').some(br => wordAttr(br, 'type') === 'page') || one(one(p, 'pPr'), 'sectPr'))) {
       let props = one(heading, 'pPr');
       if (!props) { props = wordElement(heading, 'pPr'); heading.prepend(props); }
       let page = one(props, 'pageBreakBefore');
@@ -592,10 +594,11 @@
     const place = value(drain, 'date') || value(drain, 'description') ? stationLabel : '';
     const merged = [value(drain, 'segment'), place, value(drain, 'date'), value(drain, 'description')];
     row(4, 1, ['1', ...merged.flatMap(val => [val, val])]);
-    put(4, 4, 0, stationLabel);
+    if (drainOffset) row(4, 2, ['2', ...Array(8).fill('')]);
+    put(4, 4 + drainOffset, 0, stationLabel);
     ['week', 'month', 'year', 'history'].forEach((key, i) => {
-      put(4, 4, 2 + i * 2, `${i ? '液体' : ''}${magnitude(data, `drain_${key}_liquid`)} m³`);
-      put(4, 5, 2 + i * 2, `${i ? '粉尘' : ''}${magnitude(data, `drain_${key}_dust`)} kg`);
+      put(4, 4 + drainOffset, 2 + i * 2, `${i ? '液体' : ''}${magnitude(data, `drain_${key}_liquid`)} m³`);
+      put(4, 5 + drainOffset, 2 + i * 2, `${i ? '粉尘' : ''}${magnitude(data, `drain_${key}_dust`)} kg`);
     });
     row(5, 1, [stationLabel, value(data, 'coordination')]);
     row(6, 1, [stationLabel, `空压机A机累计运行${magnitude(data, 'air_a', '')}小时；\n空压机B机累计运行${magnitude(data, 'air_b', '')}小时；`]);
