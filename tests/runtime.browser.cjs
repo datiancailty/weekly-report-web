@@ -89,6 +89,45 @@ browserTest('old section nine drafts split into two fields and new drafts preser
   assert.equal(await page.locator('#meetingWork').inputValue(), '');
 });
 
+browserTest('editable equipment defaults update all linked previews without blur', async page => {
+  assert.equal(await page.locator('#stationName').inputValue(), 'WKC3');
+  assert.equal(await page.locator('#legacyProblem').inputValue(), '站场存在的需整改问题已汇总EAM');
+  assert.equal(await page.getByText('最终以WPS Word为准').count(), 0);
+  await nav(page,'compressor');
+  assert.equal(await page.locator('#compressorStationName').inputValue(), 'WKC3');
+  await page.locator('#compressorStationName').fill('TestStation');
+  assert.equal(await page.locator('#stationName').inputValue(), 'TestStation');
+  await page.locator('#preview-1 .preview-toggle').click();
+  await page.locator('#unitName1').fill('TEST-A');
+  assert.match(await page.locator('#preview-1').innerText(), /TestStation.*TEST-A/s);
+  assert.match(await page.locator('.unit-block').first().innerText(), /TEST-A/);
+  assert.equal(await page.locator('#compressorFaultUnit option').first().textContent(), 'TEST-A');
+  await page.locator('#unitName1').fill('');
+  assert.equal(await page.locator('#preview-1 table').first().locator('tbody tr').first().locator('td').nth(1).textContent(), '');
+});
+
+browserTest('renamed equipment and stop records keep their positions in exported Word', async page => {
+  await nav(page, 'compressor');
+  await page.locator('#unitName2').fill('TEST-B');
+  await page.locator('.unit-block').nth(1).locator('input[placeholder="停机原因"]').fill('normal test');
+  await page.locator('#compressorFaultUnit').selectOption('机组02');
+  await page.locator('textarea[placeholder="请输入故障描述"]').fill('fault test');
+  assert.match(await page.locator('#preview-1').textContent(), /TEST-B.*normal test.*TEST-B.*fault test/s);
+  page.on('dialog', dialog => dialog.accept());
+  const download = page.waitForEvent('download');
+  await page.locator('#previewBtn').click();
+  const bytes = await readFile(await (await download).path());
+  const tables = await page.evaluate(async bytes => {
+    const zip = await window.JSZip.loadAsync(Uint8Array.from(bytes));
+    const xml = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+    return Array.from(xml.getElementsByTagNameNS('*','tbl'), el => el.textContent);
+  }, [...bytes]);
+  assert.equal(tables.length, 13);
+  assert.match(tables[0], /WKC3.*TEST-B/s);
+  assert.match(tables[1], /TEST-B.*normal test/s);
+  assert.match(tables[2], /TEST-B.*fault test/s);
+});
+
 const nav = (page, section) => page.locator(`[data-page="${section}"]`).click();
 const values = locator => locator.evaluateAll(fields => fields.map(field => field.value));
 async function fill(scope, data) {
@@ -163,7 +202,7 @@ browserTest('removing a compressor input invalidates only outputs that depend on
 browserTest('editing a runtime calculation does not redraw unrelated official values', async page => {
   // Seed the official values through the actual browser draft restore path.
   const draft = await page.evaluate(() => {
-    const fields = [...document.querySelectorAll('main input:not([type=file]),main select,main textarea:not(#promptText)')];
+    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')];
     const data = {};
     const put = (selector, value) => {
       const field = document.querySelector(selector);
@@ -223,7 +262,8 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.equal(await comp.locator('.compressor-row').count(), 3);
   assert.equal(await page.locator(firstCompressor).locator('select').inputValue(), '运行');
   assert.equal(await page.locator(firstCompressor).locator('[disabled]').inputValue(), '168');
-  assert.deepEqual(await values(page.locator(firstCompressor).locator('input:not([disabled])')), Array(6).fill(''));
+  assert.deepEqual(await values(page.locator(firstCompressor).locator('input:not([disabled],[data-unit-name])')), Array(6).fill(''));
+  assert.equal(await page.locator('#unitName1').inputValue(), 'CC401');
   assert.deepEqual(await values(page.locator(firstCompCalc).locator('input:not(.calc-offset)')), Array(6).fill(''));
   assert.match(await page.locator('#compressorValidation').innerText(), /符合要求/);
   assert.equal(await page.locator('.unit-block input[placeholder="停机原因"]').first().inputValue(), 'separate detail');

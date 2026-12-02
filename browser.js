@@ -45,9 +45,11 @@
     const outside=t<end-7*DAY||t>end;
     return {now:now.toISOString(),period_start:new Date(end-7*DAY).toISOString(),period_end:new Date(end).toISOString(),remaining_hours:outside?0:(end-t)/HOUR,outside,year:selected?.year,issue:selected?.issue};
   }
-  let template=null, stationName='', templateBinding=null, deviceBinding=null, templatePending=false, stateVersion=0;
+  let template=null, templateBinding=null, deviceBinding=null, templatePending=false, stateVersion=0;
   const genericUnits=['机组01','机组02','机组03'];
-  let unitNames=[...genericUnits];
+  const unitFields=()=>genericUnits.map((_,i)=>el(`unitName${i+1}`));
+  const stationName=()=>safeName(el('stationName').value);
+  const unitNames=()=>unitFields().map(field=>safeName(field.value,32));
   const TRAINING='继续对新入职员工按计划进行培训。';
   const prompt=`你是生产运行周报的文字整理员。根据用户提供的当期原始记录，只输出可以直接粘贴进 Word 的中文正文。只整理“二、各专业重点工作完成情况”的条目，不输出标题，不整理例会纪要。
 1、处理……问题，简述措施和实际结果。
@@ -61,20 +63,15 @@
   function safeName(name,max=50) {
     return typeof name==='string'?name.trim().replace(/[\x00-\x1f\x7f]/g,'').slice(0,max):'';
   }
-  function setStation(name) {
-    stationName=safeName(name); el('stationName').value=stationName;
-    document.querySelectorAll('#page-compressor .compressor-row td:first-child,#generatorFaultCard tbody td:first-child').forEach(n=>n.textContent=stationName||'站场');
-  }
-  function setUnits(names) {
-    unitNames=genericUnits.map((id,i)=>safeName(names?.[i],32)||id);
-    genericUnits.forEach((id,i)=>{
-      for(const selector of [`.compressor-row[data-unit="${id}"] b`, `.compressor-calc-row[data-unit="${id}"] b`]){
-        const label=document.querySelector(selector); if(label)label.textContent=unitNames[i];
-      }
-      const option=[...document.querySelectorAll('#page-compressor .compact-table:nth-child(2) select option')].find(o=>(o.dataset.key||o.value)===id);
-      if(option){option.dataset.key=id;option.value=id;option.textContent=unitNames[i];}
-      const label=document.querySelector(`.unit-block[data-web-unit="${id}"] .unit-title b`);
-      if(label)label.textContent=unitNames[i];
+  function syncLabels(source) {
+    const station=el('stationName'), mirror=el('compressorStationName');
+    if(source?.target===mirror)station.value=mirror.value;else mirror.value=station.value;
+    document.querySelectorAll('#page-compressor .compressor-row td:first-child,#generatorFaultCard tbody td:first-child').forEach(n=>n.textContent=stationName());
+    unitNames().forEach((name,i)=>{
+      const id=genericUnits[i];
+      document.querySelector(`.compressor-calc-row[data-unit="${id}"] b`).textContent=name;
+      el('compressorFaultUnit').options[i].textContent=name || `第 ${i+1} 台（未填写编号）`;
+      document.querySelector(`.unit-block[data-web-unit="${id}"] .unit-title b`).textContent=name;
     });
   }
   function identity(info) {
@@ -88,16 +85,29 @@
   }
   function assertDevices(candidate) {
     if(deviceBinding&&!sameDevices(deviceBinding,candidate))throw new Error('站场或机组编号/顺序不匹配；原有读数未更改');
-    if(stationName&&stationName.replace(/站$/,'').trim()!==candidate.station)throw new Error('当前站场与所选文件不一致；请核对文件');
   }
-  function bindDevices(candidate) {
+  function formIdentity() {
+    return {station:stationName().replace(/站$/,'').trim(), compressor_ids:unitNames()};
+  }
+  function bindDevices(candidate, adoptDefaults=false) {
+    if(adoptDefaults && !deviceBinding){
+      const fields=[el('stationName'),...unitFields()];
+      const names=[candidate.station,...candidate.compressor_ids];
+      fields.forEach((field,i)=>{if(field.value===field.defaultValue)field.value=names[i];});
+    }
     deviceBinding=candidate;
-    setStation(candidate.station);setUnits(candidate.compressor_ids);
+    syncLabels();
   }
   function bindPrevious(info) {
     if(templatePending)throw new Error('请等模板校验完成后再导入');
     const candidate=identity(info);
-    assertDevices(candidate);bindDevices(candidate);stateVersion++;
+    assertDevices(candidate);
+    if(!deviceBinding && !unboundReadings() && [el('stationName'),...unitFields()].every(field=>field.value===field.defaultValue))bindDevices(candidate,true);
+    else {
+      if(!sameDevices(formIdentity(),candidate))throw new Error('当前填写的站场或机组编号与上一期不一致');
+      bindDevices(candidate);
+    }
+    stateVersion++;
   }
   async function readWord(file) {
     if(!file||!/\.docx$/i.test(file.name))throw new Error('请选择 .docx 文件；旧 .doc 请先在 WPS 转存');
@@ -109,7 +119,7 @@
     a.href=url; a.download=filename; document.body.append(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
-  function fields(){return [...document.querySelectorAll('main input:not([type=file]),main select,main textarea:not(#promptText)')];}
+  function fields(){return [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)'),...unitFields()];}
   function fieldKey(field,i){return field.id||`${field.tagName}:${i}`;}
   function saveDraft(image, time_offset, import_source, derived_rows) {
     const values=Object.fromEntries(fields().map((field,i)=>[fieldKey(field,i),field.value]));
@@ -143,7 +153,8 @@
     if(!keep){template=null;templateBinding=sha256?{...savedDevices,sha256}:null;el('webTemplate').value='';el('templateStatus').textContent='请选择与草稿一致的原始 WPS 模板';}
     deviceBinding=savedDevices;
     fields().forEach((field,i)=>{
-      const key=fieldKey(field,i), val=Object.hasOwn(draft.values,key)?draft.values[key]:undefined;
+      const key=fieldKey(field,i), legacyKey=field.id==='compressorFaultUnit'?`SELECT:${i}`:key;
+      const val=Object.hasOwn(draft.values,key)?draft.values[key]:draft.values[legacyKey];
       if(field.id!=='reportPeriod')field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
     });
     if(!Object.hasOwn(draft.values,'meetingWork')){
@@ -160,7 +171,11 @@
         el('meetingWork').value='';
       }
     }
-    if(savedDevices)bindDevices(savedDevices);else{setStation(el('stationName').value);setUnits(null);}
+    if(savedDevices){
+      if(!Object.hasOwn(draft.values,'unitName1'))unitFields().forEach((field,i)=>field.value=savedDevices.compressor_ids[i]);
+      if(!Object.hasOwn(draft.values,'unitName1')&&!el('stationName').value)el('stationName').value=savedDevices.station;
+    }
+    syncLabels();
     el('nextWork').value=withTraining(el('nextWork').value);
     callbacks.onImage(goodImage(draft.image)?draft.image:'');
     await callbacks.updatePeriod(false);callbacks.onRestore(snapshot,source??null,draft.derived_rows,legacy);callbacks.renderPreviews();
@@ -182,10 +197,12 @@
         el('templateStatus').textContent='已就绪：内置空白母版';
       }
       if(templatePending||!template)throw new Error('请先在「00 基本信息」选择并校验原 WPS .docx 模板');
-      if(!deviceBinding||!sameDevices(deviceBinding,templateBinding)||el('stationName').value!==stationName)throw new Error('请核对站场及机组与模板是否一致');
+      if(!deviceBinding||!sameDevices(deviceBinding,templateBinding))throw new Error('请核对站场及机组与模板是否一致');
       const prefix=el('reportPrefix').value.trim();
       if(prefix&&!/^\d{1,8}$/.test(prefix))throw new Error('文件编号前缀只能填写 1 至 8 位数字');
-      const out=await window.ReportWord.exportDocx(template,{...payload,station:stationName,compressors:payload.compressors.map((r,i)=>({...r,unit:unitNames[i]})),compressor_fault:{...payload.compressor_fault,unit:unitNames[genericUnits.indexOf(payload.compressor_fault.unit)]||payload.compressor_fault.unit},next_work:withTraining(payload.next_work)});
+      const labels=formIdentity();
+      if(!sameDevices(labels,deviceBinding) && (payload.import_source || unboundReadings()) && !window.confirm('当前站场或机组编号与所绑定的文件不同。读数仍按原机组行顺序写入；确认使用当前名称导出？'))throw new Error('已取消导出，原有内容未更改');
+      const out=await window.ReportWord.exportDocx(template,{...payload,station:labels.station,compressor_labels:labels.compressor_ids,next_work:withTraining(payload.next_work)});
       if(prefix)out.filename=`${prefix} ${out.filename.replace(/^\d{1,8}\s+/,'')}`;
       return out;
     }
@@ -197,11 +214,8 @@
     el('reportYear').value=current?.year??'';el('reportIssue').value=current?.issue??'';
     el('promptText').value=prompt; el('nextWork').value=withTraining('');
     document.querySelectorAll('.unit-block').forEach((block,i)=>{block.dataset.webUnit=genericUnits[i];});
-    el('stationName').addEventListener('change',()=>{
-      if(deviceBinding){el('stationName').value=deviceBinding.station;callbacks.toast('站场已绑定所选文件；如需换站场，请保存草稿后开启新页面');}
-      else setStation(el('stationName').value);
-      callbacks.renderPreviews();
-    });
+    [el('stationName'),el('compressorStationName'),...unitFields()].forEach(field=>{field.addEventListener('input',syncLabels);field.addEventListener('change',syncLabels);});
+    syncLabels();
 
     el('webTemplate').addEventListener('change',async e=>{
       const input=e.currentTarget, status=el('templateStatus'), file=input.files[0];
@@ -216,7 +230,7 @@
         assertDevices(candidate);
         if(templateBinding&&templateBinding.sha256!==candidate.sha256)throw new Error('与原模板指纹不一致。请选回原文件；如确需换模板，请保存草稿后开启新页面');
         if(!deviceBinding&&unboundReadings()&&!window.confirm(`已有填写内容，请确认读数确属 ${candidate.station}站（${candidate.compressor_ids.join('、')}）。是否绑定？`))throw new Error('已取消绑定，原有内容未更改');
-        template=bytes;templateBinding=candidate;bindDevices(candidate);
+        template=bytes;templateBinding=candidate;bindDevices(candidate,true);
         status.textContent=`已就绪：${file.name}`; callbacks.renderPreviews();
       }catch(err){if(input.files[0]===file&&version===stateVersion){input.value='';status.textContent=(template?'仍使用原模板；':'')+'未采用：'+err.message;callbacks.toast(err.message);}}
       finally{if(version===stateVersion)templatePending=false;}
@@ -234,7 +248,7 @@
   }
   window.ReportDates={period,nextPeriod,issueCount,offset};
   function unboundReadings(){
-    return [...document.querySelectorAll('#page-compressor input,#page-runtime input,#page-compressor textarea,#page-runtime textarea')].some(f=>!f.readOnly&&f.value!==f.defaultValue&&f.value!=='');
+    return [...document.querySelectorAll('#page-compressor input,#page-runtime input,#page-compressor textarea,#page-runtime textarea')].some(f=>!f.readOnly&&!f.matches('[data-unit-name],[data-station-mirror]')&&f.value!==f.defaultValue&&f.value!=='');
   }
-  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,stateVersion:()=>stateVersion,station:()=>stationName,unit:id=>unitNames[genericUnits.indexOf(id)]||id};
+  window.ReportBrowser={init,request,readWord,download,saveDraft,withTraining,bindPrevious,stateVersion:()=>stateVersion,station:stationName,unit:id=>unitNames()[genericUnits.indexOf(id)]??id};
 })();

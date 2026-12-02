@@ -72,7 +72,7 @@
             <article class="card">
               <div class="card-head"><div><span class="step">签发</span><h3>编制与签发</h3></div><span class="status">首页右下角</span></div>
               <div class="form-grid two-col">
-                <label>站场名称<input id="stationName" placeholder="选择模板后自动读取" maxlength="50" /></label>
+                <label>站场名称<input id="stationName" value="WKC3" placeholder="可修改站场" maxlength="50" /></label>
                 <label>编制人<input id="preparedBy" placeholder="请输入姓名" /></label>
                 <label>签发人<input id="signedBy" placeholder="请输入签发人"></label>
                 <label>文件编号前缀<input id="reportPrefix" placeholder="按单位惯例填写，可留空" inputmode="numeric" maxlength="8"></label>
@@ -97,36 +97,36 @@
         </section>
 
         <section class="page" id="page-compressor">
-          <div class="section-intro"><div><span class="eyebrow">第 1 部分</span><h2>压缩机组运行情况简析</h2><p>运行时间按布哈拉时区本周六12:00自动补时，再写入固定表格。故障、计划和运行时间允许同时为0。</p></div><span class="rule-chip">每台本周运行时间 ≤ 170 h</span></div>
+          <div class="section-intro"><div><span class="eyebrow">第 1 部分</span><h2>压缩机组运行情况简析</h2><p>运行时间按布哈拉时区本周六12:00自动补时，再写入固定表格。故障、计划和运行时间允许同时为0。</p><label>站场名称<input id="compressorStationName" data-station-mirror value="WKC3" maxlength="50" /></label></div><span class="rule-chip">每台本周运行时间 ≤ 170 h</span></div>
           <article class="card table-card">
             <div class="card-head"><div><h3>压缩机组运行情况统计表</h3><p>展开计算区填写上次值和当前读数；“本周、总累计、距上次故障”自动计算。</p></div><div class="quick-actions"><button class="skip-btn runtime-clear" type="button">清空填写及计算值</button><button class="btn secondary small calc-toggle" id="toggleCompressorCalc" type="button">展开《累计时间计算》⌄</button></div></div>
             <div class="table-scroll"><table class="data-table compressor-table">
               <thead><tr><th>站场</th><th>机组</th><th>运行状态</th><th>考核期内总消逝时间(h)</th><th>故障停机检修时间(h)</th><th>计划停机维护保养时间(h)</th><th>运行时间（h）<small>本周</small></th><th>运行时间（h）<small>总累计</small></th><th>距上次故障停机的运行时间（h）</th><th>不备用的原因</th></tr></thead>
               <tbody>
-                <tr class="compressor-row" data-unit="机组01"><td>站场</td><td><b>机组01</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
-                <tr class="compressor-row" data-unit="机组02"><td>站场</td><td><b>机组02</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
-                <tr class="compressor-row" data-unit="机组03"><td>站场</td><td><b>机组03</b></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+                <tr class="compressor-row" data-unit="机组01"><td>站场</td><td><input id="unitName1" data-unit-name value="CC401" aria-label="第1台机组编号" maxlength="32"></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+                <tr class="compressor-row" data-unit="机组02"><td>站场</td><td><input id="unitName2" data-unit-name value="CC402" aria-label="第2台机组编号" maxlength="32"></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
+                <tr class="compressor-row" data-unit="机组03"><td>站场</td><td><input id="unitName3" data-unit-name value="CC403" aria-label="第3台机组编号" maxlength="32"></td><td><select><option>运行</option><option selected>备用</option></select></td><td><input value="168" disabled></td><td><input class="fault" type="number" value="0"></td><td><input class="plan" type="number" value="0"></td><td><input class="run calculated" type="number" readonly></td><td><input class="total calculated" readonly></td><td><input class="since-fault calculated" readonly></td><td><input class="reason" placeholder="可不填"></td></tr>
               </tbody>
             </table></div>
             <div class="calc-panel" id="compressorCalcPanel" hidden>
               <div class="time-offset-banner"><div><b>布哈拉时间补时</b><strong id="timeOffsetValue">正在读取…</strong><small id="timeOffsetDetail">读取布哈拉（GMT+5）现在时间到本周六12:00的时长</small></div><button class="skip-btn" id="refreshTimeOffset" type="button">重新读取时间</button></div>
               <div class="calc-header"><span>机组</span><span>上次累计</span><span>当前累计（手填）</span><span>本机补时</span><span>本次累计</span><span>本周运行</span><span>上次距故障</span><span>本次距故障</span></div>
-              <div class="compressor-calc-row" data-unit="机组01"><b>机组01</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
-              <div class="compressor-calc-row" data-unit="机组02"><b>机组02</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
-              <div class="compressor-calc-row" data-unit="机组03"><b>机组03</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <div class="compressor-calc-row" data-unit="机组01"><b>CC401</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <div class="compressor-calc-row" data-unit="机组02"><b>CC402</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
+              <div class="compressor-calc-row" data-unit="机组03"><b>CC403</b><input class="calc-prev-total" type="number" step="0.01" placeholder="上期总累计"><input class="calc-current-total" type="number" step="0.01" placeholder="当前读数"><input class="calc-offset" readonly><input class="calc-projected" readonly><input class="calc-week" readonly><input class="calc-prev-fault" type="number" step="0.01" placeholder="上期数值"><input class="calc-current-fault" readonly></div>
               <p class="formula-note">计算：运行状态为“运行”时，本机补时＝现在至布哈拉本周六12:00；备用机补时＝0。本次累计＝当前累计＋本机补时；本周运行＝本次累计－上次累计；本次距故障＝上次距故障＋本周运行。</p>
             </div>
-            <div class="validation ok" id="compressorValidation"><span>✓</span><div><b>单台时间符合要求</b><small>机组01、机组02、机组03每台的本周运行时间均不超过170h。</small></div></div>
+            <div class="validation ok" id="compressorValidation"><span>✓</span><div><b>单台时间符合要求</b><small>各机组的本周运行时间均不超过170h。</small></div></div>
           </article>
 
           <div class="grid two">
             <article class="card compact-table"><div class="card-head"><div><h3>正常启停机统计</h3><p>每台机组保留固定填写行；无记录可一键留空</p></div></div>
-              <div class="unit-block"><div class="unit-title"><b>机组01</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time" aria-label="停机时间"><input type="time" aria-label="启机时间"><input placeholder="停机原因"></div></div>
-              <div class="unit-block"><div class="unit-title"><b>机组02</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
-              <div class="unit-block"><div class="unit-title"><b>机组03</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
+              <div class="unit-block"><div class="unit-title"><b>CC401</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time" aria-label="停机时间"><input type="time" aria-label="启机时间"><input placeholder="停机原因"></div></div>
+              <div class="unit-block"><div class="unit-title"><b>CC402</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
+              <div class="unit-block"><div class="unit-title"><b>CC403</b><button class="skip-btn">一键全空</button></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div></div>
             </article>
             <article class="card compact-table"><div class="card-head"><div><h3>故障停机统计</h3><p>每个空格均可手动填写</p></div><button class="skip-btn all-clear">一键全空跳过</button></div>
-              <div class="field-stack"><label>机组<select><option>机组01</option><option>机组02</option><option>机组03</option></select></label><label>日期 / 时间<input type="datetime-local"></label><label>故障停机原因<textarea placeholder="请输入故障描述"></textarea></label><label>处理办法及结果<textarea placeholder="请输入处理过程和结果"></textarea></label><label>备注<input placeholder="可不填"></label></div>
+              <div class="field-stack"><label>机组<select id="compressorFaultUnit"><option value="机组01">CC401</option><option value="机组02">CC402</option><option value="机组03">CC403</option></select></label><label>日期 / 时间<input type="datetime-local"></label><label>故障停机原因<textarea placeholder="请输入故障描述"></textarea></label><label>处理办法及结果<textarea placeholder="请输入处理过程和结果"></textarea></label><label>备注<input placeholder="可不填"></label></div>
             </article>
           </div>
         </section>
@@ -172,11 +172,11 @@
           <div class="grid two">
             <article class="card" id="temperatureCard"><div class="card-head"><div><h3>本周地温检测情况</h3><p>站场</p></div><span class="status">手动填入</span></div><div class="temperature-fields"><label>最高值<div><input id="tempHigh"><b>℃</b></div></label><div class="temp-line"><span></span></div><label>最低值<div><input id="tempLow"><b>℃</b></div></label></div></article>
           </div>
-          <article class="card output-preview collapsed" id="preview-6"><div class="preview-title"><span>输出预览</span><h3>6　本周地温检测情况</h3><small>最终以WPS Word为准</small><button class="preview-toggle" type="button">展开预览⌄</button></div><div class="preview-body"></div></article>
+          <article class="card output-preview collapsed" id="preview-6"><div class="preview-title"><span>输出预览</span><h3>6　本周地温检测情况</h3><button class="preview-toggle" type="button">展开预览⌄</button></div><div class="preview-body"></div></article>
           <article class="card table-card"><div class="card-head"><div><h3>本周设备完好率统计表</h3><p>默认均为 100%，点击“手动修改”后可编辑</p></div><button class="btn secondary small" id="unlockRates">✎ 手动修改</button></div><div class="rate-grid">
             <label>压缩机组可用率<input class="rate" value="100" disabled><span>%</span></label><label>电气设备<input class="rate" value="100" disabled><span>%</span></label><label>机械设备<input class="rate" value="100" disabled><span>%</span></label><label>通讯设备<input class="rate" value="100" disabled><span>%</span></label><label>计量设备<input class="rate" value="100" disabled><span>%</span></label><label>仪表自动化设备<input class="rate" value="100" disabled><span>%</span></label>
           </div><div class="validation ok"><span>✓</span><div><b>当前全部设备指标为 100%</b><small>默认值将直接写入输出表格</small></div></div></article>
-          <article class="card" id="legacyCard"><div class="card-head"><div><h3>遗留问题</h3><p>手动填写，可留空</p></div><button class="skip-btn all-clear">清空</button></div><textarea id="legacyProblem" class="large-text"></textarea><small class="helper">该内容将原样进入周报表格。</small></article>
+          <article class="card" id="legacyCard"><div class="card-head"><div><h3>遗留问题</h3><p>手动填写，可留空</p></div><button class="skip-btn all-clear">清空</button></div><textarea id="legacyProblem" class="large-text">站场存在的需整改问题已汇总EAM</textarea><small class="helper">该内容将原样进入周报表格。</small></article>
         </section>
 
         <section class="page" id="page-work">
@@ -194,9 +194,9 @@
 
   <div class="toast" id="toast"></div>
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="default-template.js?v=web-5"></script>
-  <script src="browser.js?v=web-5"></script>
-  <script src="word.js?v=web-5"></script>
-  <script src="app.js?v=web-5"></script>
+  <script src="default-template.js?v=web-6"></script>
+  <script src="browser.js?v=web-6"></script>
+  <script src="word.js?v=web-6"></script>
+  <script src="app.js?v=web-6"></script>
 </body>
 </html>

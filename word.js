@@ -527,9 +527,11 @@
     const pkg = await openPackage(bytes);
     const {body} = pkg;
     const {cell, compressors, generators, station: templateStation, paragraphs, heading, cover, coverDates, signDate, sign, leakSummary, drainSummary, problem, index, drawing, binding, drainOffset} = templateLayout(pkg);
-    const station = stationName(data.station) || templateStation;
-    requireThat(station && station.length <= 50 && !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(station), '站场名称无效');
-    const stationLabel = `${station}站`;
+    const labels = data.compressor_labels;
+    requireThat(labels === undefined || (Array.isArray(labels) && labels.length === 3 && labels.every(name => typeof name === 'string' && name.length <= 32)), '机组编号无效');
+    const station = labels ? stationName(data.station) : stationName(data.station) || templateStation;
+    requireThat((labels || station) && station.length <= 50 && !/[\x00-\x1f\x7f<>:"/\\|?*]/.test(station), '站场名称无效');
+    const stationLabel = station ? `${station}站` : '';
 
     if (!drainOffset) replaceWhiteShading(body);
     if (templateStation && station !== templateStation) {
@@ -575,16 +577,18 @@
     const faultKeys = ['datetime', 'reason', 'result', 'remark'];
     put(3, 0, 8, `${year}年累计`);
     compressors.forEach((unit, i) => {
-      const item = unitData(compressorInput, unit) ?? unitData(compressorInput, genericUnits[i]);
-      row(0, i + 2, [station, unit, value(item, 'status', '运行'), '168', magnitude(item, 'fault'), magnitude(item, 'plan'), magnitude(item, 'run', ''), magnitude(item, 'total', ''), magnitude(item, 'since_fault', ''), value(item, 'reason')]);
-      const stops = data.normal_stops?.[unit] ?? data.normal_stops?.[genericUnits[i]];
+      const item = unitData(compressorInput, genericUnits[i]) ?? unitData(compressorInput, unit);
+      const displayUnit = labels?.[i] ?? unit;
+      if (displayUnit !== unit) replaceCoverStation(one(cell(1, i === 2 ? 4 : 0, i === 1 ? 5 : 1), 'p'), unit, displayUnit);
+      row(0, i + 2, [station, displayUnit, value(item, 'status', '运行'), '168', magnitude(item, 'fault'), magnitude(item, 'plan'), magnitude(item, 'run', ''), magnitude(item, 'total', ''), magnitude(item, 'since_fault', ''), value(item, 'reason')]);
+      const stops = data.normal_stops?.[genericUnits[i]] ?? data.normal_stops?.[unit];
       for (let j = 0; j < 2; j++) ['date', 'stop', 'start', 'reason'].forEach((key, col) => put(1, (i === 2 ? 6 : 2) + j, (i === 1 ? 4 : 0) + col, value(stops?.[j], key)));
     });
     const cf = data.compressor_fault;
     const hasFault = faultKeys.some(key => String(value(cf, key)).trim() !== '');
     const faultUnit = value(cf, 'unit');
     const genericRow = genericUnits.indexOf(faultUnit);
-    const mappedUnit = compressors.includes(faultUnit) ? faultUnit : compressors[genericRow >= 0 ? genericRow : compressorInput.findIndex(item => item?.unit === faultUnit)] ?? faultUnit;
+    const mappedUnit = labels && genericRow >= 0 ? labels[genericRow] : compressors.includes(faultUnit) ? faultUnit : compressors[genericRow >= 0 ? genericRow : compressorInput.findIndex(item => item?.unit === faultUnit)] ?? faultUnit;
     row(2, 1, hasFault ? [station, mappedUnit, ...faultKeys.map(key => value(cf, key))] : Array(6).fill(''));
     const leak = data.leak_detail;
     const counters = leakKeys.map(key => magnitude(data, key));
