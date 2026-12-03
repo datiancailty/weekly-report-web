@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>站场生产运行周报助手 · 网页版</title>
-  <link rel="stylesheet" href="styles.css?v=web-10" />
+  <link rel="stylesheet" href="styles.css?v=web-11" />
 </head>
 <body>
   <div class="prototype-badge">网页版 · 文件不上传</div>
@@ -123,9 +123,9 @@
           <div class="grid two">
             <article class="card compact-table"><div class="card-head"><div><h3>正常启停机统计</h3><p>每台机组保留固定填写行；无记录可一键留空</p></div></div>
               <div class="table-scroll"><div class="stop-form-grid">
-                <div class="unit-block"><div class="unit-title"><b>CC401</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input type="date"><input type="time" aria-label="停机时间"><input type="time" aria-label="启机时间"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
-                <div class="unit-block"><div class="unit-title"><b>CC402</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
-                <div class="unit-block"><div class="unit-title"><b>CC403</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input type="date"><input type="time"><input type="time"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
+                <div class="unit-block"><div class="unit-title"><b>CC401</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input class="stop-date" placeholder="YYYY.MM.DD" aria-label="启停日期"><input type="time" aria-label="停机时间"><input type="time" aria-label="启机时间"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
+                <div class="unit-block"><div class="unit-title"><b>CC402</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input class="stop-date" placeholder="YYYY.MM.DD" aria-label="启停日期"><input type="time"><input type="time"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
+                <div class="unit-block"><div class="unit-title"><b>CC403</b><button class="skip-btn">一键全空</button></div><div class="stop-columns"><span>日期</span><span>停机时间</span><span>启机时间</span><span>停机原因</span></div><div class="mini-row"><input class="stop-date" placeholder="YYYY.MM.DD" aria-label="启停日期"><input type="time"><input type="time"><input placeholder="停机原因"></div><div class="stop-columns stop-fixed" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div>
               </div></div>
             </article>
             <article class="card compact-table"><div class="card-head"><div><h3>故障停机统计</h3><p>每个空格均可手动填写</p></div><button class="skip-btn all-clear">一键全空跳过</button></div>
@@ -139,13 +139,14 @@
           <div class="subtabs"><button class="active">检漏情况</button><button>排污情况</button><button>需协调解决的问题</button></div>
           <article class="card mint-card" id="leakCard">
             <div class="card-head"><div><h3>检漏情况</h3><p>输出正文预览</p></div><div class="quick-actions"><button class="btn small zero-action">一键全 0</button></div></div>
-            <details><summary>上次内容（仅供参考，不写入本期）</summary><pre id="previousAnalysis" style="white-space:pre-wrap"></pre></details>
+            <details><summary>上期原始参考（检漏字段已回填，可修改）</summary><pre id="previousAnalysis" style="white-space:pre-wrap"></pre></details>
             <div class="sentence-editor">本周发现漏点 <input id="leakFound" data-zero type="number"> 处，处理完成 <input id="leakDone" data-zero type="number"> 处，待处理 <input id="leakPending" data-zero type="number"> 处。</div>
             <div class="table-scroll"><table class="report-table"><thead><tr><th>序号</th><th>发现日期</th><th>漏点及状态</th><th>处理时间、措施及结果</th><th>周发现</th><th>周处理</th><th>月发现</th><th>月处理</th><th>年发现</th><th>年处理</th></tr></thead><tbody><tr><td>1</td><td><input type="date"></td><td><input placeholder="可留空"></td><td><input placeholder="可留空"></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td></tr></tbody></table></div>
+            <details id="leakTotalFields"><summary>合计行（留作同步时与明细行一致）</summary><label>合计来源 <select id="leakTotalMode" data-draft-named><option value="auto">与明细同步</option><option value="manual">独立填写</option></select></label><label>周发现<input id="leakTotal0" data-draft-named data-zero type="number"></label><label>周处理<input id="leakTotal1" data-draft-named data-zero type="number"></label><label>月发现<input id="leakTotal2" data-draft-named data-zero type="number"></label><label>月处理<input id="leakTotal3" data-draft-named data-zero type="number"></label><label>年发现<input id="leakTotal4" data-draft-named data-zero type="number"></label><label>年处理<input id="leakTotal5" data-draft-named data-zero type="number"></label></details>
           </article>
           <div class="grid two">
             <article class="card" id="drainCard">
-              <div class="card-head"><h3>排污情况</h3><button class="skip-btn zero-action">一键全 0</button></div>
+              <div class="card-head"><div><h3>排污情况</h3><p>本周、本月共四格由本期手填，不从上期带入。</p></div><button class="skip-btn zero-action">一键全 0</button></div>
               <div class="sentence-editor small-sentence">本周<span id="drainSentenceStation"></span>进行排污作业<input id="drainCount" data-zero aria-label="排污次数">次。</div>
               <div class="table-scroll"><table class="report-table drain-grid word-grid"><tbody>
                 <tr><th>序号</th><th colspan="2">管 段</th><th colspan="2">场站</th><th colspan="2">作业日期</th><th colspan="2">作业位置及描述</th></tr>
@@ -211,9 +212,9 @@
   <div class="toast" id="toast"></div>
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
   <script src="default-template.js?v=web-6"></script>
-  <script src="browser.js?v=web-10"></script>
-  <script src="legacy.js?v=web-10"></script>
-  <script src="word.js?v=web-10"></script>
-  <script src="app.js?v=web-10"></script>
+  <script src="browser.js?v=web-11"></script>
+  <script src="legacy.js?v=web-11"></script>
+  <script src="word.js?v=web-11"></script>
+  <script src="app.js?v=web-11"></script>
 </body>
 </html>

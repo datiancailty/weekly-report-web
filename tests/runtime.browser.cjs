@@ -263,7 +263,7 @@ browserTest('editing a runtime calculation does not redraw unrelated official va
       field.before(slot);
       return slot;
     });
-    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')].filter(field=>field.id!=='reportDate');
+    const fields = [...document.querySelectorAll('main input:not([type=file]):not([data-unit-name],[data-station-mirror]),main select,main textarea:not(#promptText)')].filter(field=>field.id!=='reportDate'&&!field.hasAttribute('data-draft-named'));
     slots.forEach(slot => slot.remove());
     const data = {};
     const put = (selector, value) => {
@@ -497,7 +497,7 @@ browserTest('unsupported add/carry actions are gone and each fixed stop row stil
   assert.equal(await rows.count(), 3);
   assert.equal(await page.locator('.normal-stop-preview tr').count(), 8);
   for (const row of await rows.all()) assert.equal(await row.locator('.mini-row').count(), 1);
-  await rows.nth(1).locator('input[type=date]').fill('2026-08-12');
+  await rows.nth(1).locator('.stop-date').fill('2026-08-12');
   await rows.nth(1).getByRole('button', {name: '一键全空', exact: true}).click();
   assert.deepEqual(await values(rows.nth(1).locator('input')), Array(4).fill(''));
   await nav(page, 'station');
@@ -516,4 +516,31 @@ if(process.env.LEGACY_QA_DOC) browserTest('private legacy sample imports locally
   assert.deepEqual(await page.locator('.air-prev').evaluateAll(nodes=>nodes.map(n=>n.value)),[expected.air_a,expected.air_b]);
   assert.deepEqual(await page.locator('.gen-prev').evaluateAll(nodes=>nodes.map(n=>n.value)),expected.generators.slice(0,3).map(x=>x.total));
   assert.equal(await page.locator('#previousAnalysis').textContent(),expected.analysis.join('\n'));
+});
+
+if(process.env.QA48_DOC) browserTest('48 to 49 preserves leak totals, manual drain and normalized stop date in download', async page=>{
+ page.on('dialog',d=>d.accept());
+ await page.locator('#previousReportInput').setInputFiles(process.env.QA48_DOC);
+ await page.waitForFunction(()=>document.querySelector('#reportIssue').value==='49' && document.querySelector('#importSource').textContent.includes('已读取'));
+ assert.deepEqual((await values(page.locator('#leakCard tbody input'))).slice(-2),['6','6']);
+ const manual=['#drainWeekLiquid','#drainWeekDust','#drainMonthLiquid','#drainMonthDust'];
+ for(const id of manual)assert.equal(await page.locator(id).inputValue(),'');
+ await nav(page,'station'); await page.locator(manual[0]).fill('0');
+ await nav(page,'compressor'); const date=page.locator('.stop-date').first();
+ await date.fill('2026/11/5'); await date.press('Tab');
+ assert.equal(await date.inputValue(),'2026.11.05');
+ assert.match(await page.locator('#preview-1').textContent(),/2026\.11\.05/);
+ const pending=page.waitForEvent('download'); await page.locator('#previewBtn').click();
+ const bytes=await readFile(await (await pending).path());
+ const result=await page.evaluate(async bytes=>{
+  const zip=await JSZip.loadAsync(Uint8Array.from(bytes));
+  const doc=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+  const tables=[...doc.getElementsByTagNameNS('*','tbl')];
+  const rows=i=>[...tables[i].getElementsByTagNameNS('*','tr')].map(r=>[...r.getElementsByTagNameNS('*','tc')].map(c=>[...c.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')));
+  return {leak:rows(3).slice(-2).map(r=>r.slice(-2)),drain:rows(4).slice(-2),date:rows(1).flat().includes('2026.11.05'),tables:tables.length};
+ },Array.from(bytes));
+ assert.deepEqual(result.leak,[['6','6'],['6','6']]);
+ assert.ok(result.date);assert.equal(result.tables,13);
+ assert.deepEqual(result.drain[0].slice(1,3),['0 m³','']);
+ assert.deepEqual(result.drain[1].slice(1,3),['','']);
 });

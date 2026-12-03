@@ -54,13 +54,18 @@ test('DOCX import reads details and independent values from the merged tables', 
     const page = await browser.newPage();
     await page.goto(pathToFileURL(require('node:path').join(__dirname, '../index.html')).href);
     const data = await page.evaluate(async () => {
+      for (const raw of ['1e3','-1','未知3']) {
+        let error;
+        try { await ReportBrowser.request('/api/export',{year:2026,issue:30,drain_year_liquid:raw}); } catch(e) { error=e.message; }
+        if(!error?.includes('排污量')) throw new Error('未拦截无效排污量');
+      }
       const {blob} = await ReportBrowser.request('/api/export', {
         year: 2026, issue: 30, compressors: [], compressor_fault: {},
         leak_found: 0, leak_done: '', leak_pending: 'X',
         leak_week_found: '', leak_week_done: 0, leak_month_found: '未知3',
         leak_detail: {status: '测试漏点'}, drain_count: '',
         drain_detail: {segment: '测试段', description: '测试排污'},
-        drain_week_liquid: 0, drain_month_liquid: '', drain_year_liquid: '未知3', drain_history_liquid: 12,
+        drain_week_liquid: 0, drain_month_liquid: '', drain_year_liquid: '17.25', drain_history_liquid: 12,
       });
       return (await ReportWord.importPrevious(await blob.arrayBuffer(), 'test.docx')).previous_analysis;
     });
@@ -68,7 +73,7 @@ test('DOCX import reads details and independent values from the merged tables', 
     assert.deepEqual(data.leak.totals.slice(0, 3), ['', 0, null]);
     assert.deepEqual(data.leak.details, [['', '测试漏点', '']]);
     assert.equal(data.drain.count, '');
-    assert.deepEqual(data.drain.liquid, [0, '', null, 12]);
+    assert.deepEqual(data.drain.liquid, [0, '', 17, 12]);
     assert.equal(data.drain.details[0][3], '测试排污');
   } finally {
     await browser.close();

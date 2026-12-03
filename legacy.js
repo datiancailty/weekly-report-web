@@ -254,6 +254,7 @@
     const leakHeader = [130,131,132,133,134,135].every((i, index) => compact(i) === (index % 2 ? '处理漏点' : '发现漏点'));
     const details = previousAnalysis({
       leakLines: lines(118), drainLines: lines(156),
+      leakRowTotals: leakHeader && compact(137)==='1' ? fixedRow(137,10).slice(4) : leakHeader && compact(137)==='' ? fixedRow(137,10).slice(4) : [],
       leakTotals: leakHeader && compact(148) === '合计' ? fixedRow(148, 7).slice(1) : [],
       leakDetails: leakHeader ? [fixedRow(137, 10).slice(1, 4)] : [],
       drainDetails: compact(159) === '作业日期' && compact(160) === '作业位置及描述'
@@ -269,7 +270,7 @@
 
   // Both formats use '' for a recognized blank, null for unavailable or
   // unparseable values, and a number (including zero) for explicit readings.
-  function previousAnalysis({leakLines = [], drainLines = [], leakTotals = [],
+  function previousAnalysis({leakLines = [], drainLines = [], leakTotals = [], leakRowTotals = [],
     leakDetails = [], drainDetails = [], liquid = [], dust = []}) {
     const unique = (lines, pattern) => {
       const matches = lines.map(line => line.trim()).filter(line => pattern.test(line));
@@ -292,8 +293,10 @@
         /(?:^|,)\s*处理(?:完成|正常)\s*([^,。]*?)[处起](?=\s*[,。;.]|\s*$)/,
         /(?:^|,)\s*待处理\s*([^,。]*?)[处起](?=\s*[,。;.]|\s*$)/]
         .map(pattern => numeric(pattern.exec(leakLine?.normalize('NFKC') || '')?.[1])),
+      rowTotals: Array.from({length: 6}, (_, i) => numeric(leakRowTotals[i])),
       totals: Array.from({length: 6}, (_, i) => numeric(leakTotals[i])),
       details: leakDetails.filter(row => row.some(Boolean)),
+      detailRow: leakDetails[0]?.length === 3 ? leakDetails[0] : null,
     };
     const drain = {
       count: numeric(/进行排污作业\s*([^,。]*?)次\s*[。.]?$/.exec(drainLine?.normalize('NFKC') || '')?.[1]),

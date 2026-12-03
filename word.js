@@ -262,6 +262,7 @@
       read(4, 3 + drainOffset, drainCols).join('|') === '本周|本月|本年|历年';
     const details = window.ReportLegacy.previousAnalysis({
       leakLines: paragraphs, drainLines: paragraphs,
+      leakRowTotals: leakHeader ? read(3,2,leakCols) : [],
       leakTotals: leakHeader && optional(3, 3, 0) === '合计' && new Set(leakCols.map(c => grid[0][3]?.[c])).size === 6 ? read(3, 3, leakCols) : [],
       leakDetails: optional(3, 0, 1) === '发现日期' ? [read(3, 2, [1, 2, 3])] : [],
       drainDetails: drainOffset <= 1 && optional(4, 0, 6) === '作业日期' && optional(4, 0, 8) === '作业位置及描述'
@@ -307,6 +308,15 @@
     const abs = BigInt(parts[2] || '0') + (parts[3]?.[0] >= '5' ? 1n : 0n);
     return parts[1] && abs ? `-${abs}` : String(abs);
   };
+  function stopDate(raw) {
+    const s=String(raw??'').trim(); if(!s)return '';
+    const m=/^(\d{4})([./-])(\d{1,2})\2(\d{1,2})$/.exec(s);
+    if(!m)return '';
+    const iso=`${m[1]}-${m[3].padStart(2,'0')}-${m[4].padStart(2,'0')}`;
+    const date=new Date(iso+'T00:00:00Z');
+    return Number.isFinite(+date)&&date.toISOString().slice(0,10)===iso?iso.replaceAll('-','.') : '';
+  }
+  const drainMeasure=(raw,prefix,unit)=>String(raw??'').trim()===''?'':`${prefix}${rounded(raw)} ${unit}`;
   const magnitude = (record, key, fallback = 0) => rounded(value(record, key, fallback));
   function temperature(high, low) {
     const values = [high, low].map(v => String(v ?? '').trim());
@@ -558,6 +568,10 @@
 
   async function exportDocx(bytes, data) {
     requireThat(data && typeof data === 'object' && !Array.isArray(data), '缺少周报数据');
+    for(const period of ['week','month','year','history'])for(const kind of ['liquid','dust']){
+      const raw=String(data[`drain_${period}_${kind}`]??'').trim();
+      requireThat(!raw || (/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw)&&Number(raw)<=Number.MAX_SAFE_INTEGER), '排污量须为非负十进制数字，或留空');
+    }
     const period = window.ReportDates.period(data.year, data.issue);
     const {year, issue} = period;
     for (const [records, key, mode] of [[data.compressors,'run','compressor'],[data.generators,'week','generator']]) {
@@ -608,8 +622,8 @@
       }
       page.setAttributeNS(W, 'w:val', '1');
     }
-    setParagraph(leakSummary, `本周发现漏点${magnitude(data, 'leak_found')}处，处理完成${magnitude(data, 'leak_done')}处，待处理${magnitude(data, 'leak_pending')}处。`);
-    setParagraph(drainSummary, `本周${stationLabel}进行排污作业${magnitude(data, 'drain_count')}次。`);
+    setParagraph(leakSummary, `本周发现漏点${magnitude(data, 'leak_found', '')}处，处理完成${magnitude(data, 'leak_done', '')}处，待处理${magnitude(data, 'leak_pending', '')}处。`);
+    setParagraph(drainSummary, `本周${stationLabel}进行排污作业${magnitude(data, 'drain_count', '')}次。`);
     setParagraph(problem, value(data, 'legacy_problem'));
     setParagraph(paragraphs[index + 1], value(data, 'image_caption'));
 
@@ -633,7 +647,7 @@
       if (displayUnit !== unit) replaceCoverStation(one(cell(1, i === 2 ? 4 : 0, i === 1 ? 5 : 1), 'p'), unit, displayUnit);
       row(0, i + 2, [station, displayUnit, value(item, 'status', '运行'), '168', magnitude(item, 'fault'), magnitude(item, 'plan'), magnitude(item, 'run', ''), magnitude(item, 'total', ''), magnitude(item, 'since_fault', ''), value(item, 'reason')]);
       const stops = data.normal_stops?.[genericUnits[i]] ?? data.normal_stops?.[unit];
-      for (let j = 0; j < 2; j++) ['date', 'stop', 'start', 'reason'].forEach((key, col) => put(1, (i === 2 ? 6 : 2) + j, (i === 1 ? 4 : 0) + col, value(stops?.[j], key)));
+      for (let j = 0; j < 2; j++) ['date', 'stop', 'start', 'reason'].forEach((key, col) => put(1, (i === 2 ? 6 : 2) + j, (i === 1 ? 4 : 0) + col, key==='date'?stopDate(value(stops?.[j],key)):value(stops?.[j], key)));
     });
     const cf = data.compressor_fault;
     const hasFault = faultKeys.some(key => String(value(cf, key)).trim() !== '');
@@ -642,9 +656,9 @@
     const mappedUnit = labels && genericRow >= 0 ? labels[genericRow] : compressors.includes(faultUnit) ? faultUnit : compressors[genericRow >= 0 ? genericRow : compressorInput.findIndex(item => item?.unit === faultUnit)] ?? faultUnit;
     row(2, 1, hasFault ? [station, mappedUnit, ...faultKeys.map(key => value(cf, key))] : Array(6).fill(''));
     const leak = data.leak_detail;
-    const counters = leakKeys.map(key => magnitude(data, key));
+    const counters = leakKeys.map(key => magnitude(data, key, ''));
     row(3, 2, ['1', value(leak, 'date'), value(leak, 'status'), value(leak, 'result'), ...counters]);
-    row(3, 3, [...Array(4).fill('合计'), ...counters]);
+    row(3, 3, [...Array(4).fill('合计'), ...(data.leak_total_override ?? counters)]);
     const drain = data.drain_detail;
     const place = value(drain, 'date') || value(drain, 'description') ? stationLabel : '';
     const merged = [value(drain, 'segment'), place, value(drain, 'date'), value(drain, 'description')];
@@ -652,8 +666,8 @@
     if (drainOffset) row(4, 2, ['2', ...Array(8).fill('')]);
     put(4, 4 + drainOffset, 0, stationLabel);
     ['week', 'month', 'year', 'history'].forEach((key, i) => {
-      put(4, 4 + drainOffset, 2 + i * 2, `${i ? '液体' : ''}${magnitude(data, `drain_${key}_liquid`)} m³`);
-      put(4, 5 + drainOffset, 2 + i * 2, `${i ? '粉尘' : ''}${magnitude(data, `drain_${key}_dust`)} kg`);
+      put(4, 4 + drainOffset, 2 + i * 2, drainMeasure(data[`drain_${key}_liquid`],i?'液体':'','m³'));
+      put(4, 5 + drainOffset, 2 + i * 2, drainMeasure(data[`drain_${key}_dust`],i?'粉尘':'','kg'));
     });
     row(5, 1, [stationLabel, value(data, 'coordination')]);
     row(6, 1, [stationLabel, `空压机A机累计运行${magnitude(data, 'air_a', '')}小时；\n空压机B机累计运行${magnitude(data, 'air_b', '')}小时；`]);
@@ -679,5 +693,5 @@
     return {blob, filename: `${prefix ? `${prefix} ` : ''}${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
-  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded});
+  window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded, stopDate, drainMeasure});
 })();

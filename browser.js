@@ -28,7 +28,7 @@
     year=/^xxxx$/i.test(year)?target.year:Number(year);issue=Number(issue);
     const old=Number.isInteger(issue)&&issue>=1&&issue<=(isoMonday(year+1)-isoMonday(year))/(7*DAY)&&isoMonday(year)+(7*(issue-1)+5)*DAY===end;
     if(target.year===year&&target.issue===issue)return target;
-    if(old)return {...target,legacyNumber:true};
+    if(old)return {...target,legacyNumber:true,labelYear:year};
     throw new Error('往期封面统计周期与期号不符，未导入');
   }
   const integer=value=>typeof value==='string'&&/^\d+$/.test(value.trim())?Number(value):value;
@@ -226,6 +226,7 @@
     let i=0, airUnitKey;
     for(const field of fields()){
       if(field.id==='reportDate')continue;
+      if(field.hasAttribute('data-draft-named')){visit(field,i);continue;}
       if(field.matches?.('.air-prev'))airUnitKey=`SELECT:${i++}`;
       visit(field,i++,field.matches?.('.air-current')?airUnitKey:undefined);
     }
@@ -294,6 +295,7 @@
       if(!Object.hasOwn(draft.values,'unitName1'))unitFields().forEach((field,i)=>field.value=savedDevices.compressor_ids[i]);
       if(!Object.hasOwn(draft.values,'unitName1')&&!el('stationName').value)el('stationName').value=savedDevices.station;
     }
+    for(const field of document.querySelectorAll('.stop-date')){const normalized=window.ReportWord.stopDate(field.value);if(normalized)field.value=normalized;}
     selectPeriod(selected);
     syncLabels();
     el('nextWork').value=withTraining(el('nextWork').value);
