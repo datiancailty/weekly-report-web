@@ -4,7 +4,7 @@
 @media(max-width:700px){.app-shell{display:block}.sidebar{position:relative;width:auto}.sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.sidebar nav p{grid-column:1/-1}.sidebar-footer{display:none}main{grid-column:auto;min-width:0}.topbar,.card-head,.section-intro,.top-actions,.quick-actions{flex-wrap:wrap}.top-actions{display:flex}.prototype-badge{position:static;display:block;border-radius:0}.import-card{flex-wrap:wrap}.grid.two{grid-template-columns:minmax(0,1fr)}.card{min-width:0}.mini-row{grid-template-columns:repeat(2,minmax(0,1fr))}.mini-row input{min-width:0;width:100%}}
 
 /* Word-shaped editing grids; original controls stay in draft order. */
-.stop-form-grid{display:grid;grid-template-columns:repeat(2,minmax(380px,1fr));min-width:760px;gap:0}
+.stop-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:0}
 .stop-form-grid .unit-block{margin:0;padding:0;min-width:0;border:1px solid #9eafb9;border-radius:0}
 .stop-form-grid .unit-title{justify-content:space-between;padding:4px 8px;margin:0;background:#e8f3eb}
 .stop-form-grid .mini-row,.stop-columns{display:grid;padding:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
@@ -23,10 +23,34 @@
 #page-station .station-workbench{grid-template-columns:minmax(0,1fr)}
 #drainCard,.compact-table{min-width:0}
 #drainCard .word-grid{min-width:720px;table-layout:fixed}
-#drainCard .word-measure{display:flex;align-items:center;gap:4px;white-space:nowrap}
-#drainCard .word-measure input{min-width:0;flex:1}
-.report-table.compressor-fault-grid{display:table;min-width:740px}
+#drainCard .word-measure{justify-content:center}
+#drainCard .word-measure input{min-width:0;width:8ch;flex:0 1 8ch}
+.report-table.compressor-fault-grid{display:table;min-width:0;table-layout:fixed}
 .compressor-fault-grid td{vertical-align:middle}
 .compressor-fault-grid input,.compressor-fault-grid select,.compressor-fault-grid textarea{margin:0}
 .leak-preview{min-width:680px}
 .leak-preview th,.leak-preview td{text-align:center}
+
+.compressor-fault-grid th,.compressor-fault-grid td{white-space:normal;overflow-wrap:anywhere;padding:5px 4px}
+.compressor-fault-grid :is(input,select,textarea){min-width:0;width:100%;padding:5px 3px}
+.compressor-fault-grid th:nth-child(3){width:23%}
+.compressor-fault-grid th:nth-child(4),.compressor-fault-grid th:nth-child(5){width:19%}
+#preview-1 table:is(.normal-stop-preview,.compressor-fault-preview){table-layout:fixed;overflow-wrap:anywhere}
+.report-table.coordination-grid{min-width:0;table-layout:fixed}
+.coordination-grid th:first-child{width:22%}
+.coordination-grid td{white-space:normal;overflow-wrap:anywhere}
+.coordination-grid textarea{min-height:64px;width:100%;resize:vertical}
+.leak-form th,.leak-form td{text-align:center;white-space:normal}
+.leak-form td input{min-width:0;width:100%}
+.leak-form td:nth-last-child(-n+6){width:7%}
+.leak-total-mode{display:flex;align-items:center;gap:8px;margin-top:8px}
+.leak-total-mode select{width:auto;margin:0}
+@media(max-width:600px){
+ .compressor-fault-grid{font-size:11px}
+ .compressor-fault-grid input[type=datetime-local]{font-size:10px}
+ .stop-form-grid .mini-row input{padding:4px 2px}
+}
+
+.compressor-fault-grid td{min-width:0}
+.compressor-fault-grid td :is(input,select,textarea){box-sizing:border-box;min-width:0;max-width:100%;display:block}
+.compressor-fault-grid textarea{resize:vertical}

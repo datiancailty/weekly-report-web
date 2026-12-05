@@ -95,6 +95,27 @@ browserTest('four generator overrides feed preview and Word without changing raw
   assert.deepEqual(actual.auto,{unit:'柴油发电机',previous_total:'50',current_total:'60',offset:'0',projected_total:'60',week_run:'10.0',official_total:'60.0'});
 });
 
+browserTest('stop forms fit desktop at default zoom and station workbenches preserve inputs', async page => {
+  for(const width of [1440,1280,1024]){
+    await page.setViewportSize({width,height:900});
+    const fit=await page.evaluate(()=>{
+      showPage('compressor');
+      document.querySelector('#preview-1').classList.remove('collapsed');
+      return ['.stop-form-grid','.compressor-fault-grid','.normal-stop-preview','.compressor-fault-preview'].map(selector=>{const x=document.querySelector(selector);return x&&[x.clientWidth,x.scrollWidth,x.parentElement.clientWidth,x.parentElement.scrollWidth];});
+    });
+    assert.ok(fit.every(v=>v&&v[0]>0&&v[1]<=v[0]+1&&v[3]<=v[2]+1),`viewport ${width}: ${JSON.stringify(fit)}`);
+  }
+  await page.evaluate(()=>showPage('station'));
+  await page.locator('#coordination').fill('测试协调事项');
+  assert.match(await page.locator('#preview-3').textContent(),/测试协调事项/);
+  assert.equal(await page.locator('#leakCard thead th[colspan="2"]').count(),3);
+  await page.locator('#leakTotalMode').selectOption('manual');
+  await page.locator('#leakTotal0').fill('16');
+  assert.equal(await page.locator('.leak-preview tr:last-child td:nth-child(2)').textContent(),'16');
+  await page.locator('#leakTotalMode').selectOption('auto');
+  assert.equal(await page.locator('#leakTotal0').isVisible(),false);
+});
+
 browserTest('default blank master exports without selecting any file', async page => {
   const summary = await page.evaluate(async () => {
     const {blob, filename} = await window.ReportBrowser.request('/api/export', {year: 2026, issue: 30, compressors: [], compressor_fault: {}});
@@ -426,7 +447,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
 browserTest('leak zero action updates counters and preview without changing detail', async page => {
   await nav(page, 'station');
   const leak = page.locator('#leakCard');
-  const fields = await leak.locator('tbody input').all();
+  const fields = await leak.locator('tbody tr:first-child input').all();
   const drain = page.locator('#drainCount');
   await drain.fill('18');
   await fields[0].fill('2026-08-12');
@@ -435,7 +456,7 @@ browserTest('leak zero action updates counters and preview without changing deta
   for (const field of fields.slice(3)) await field.fill('42');
   await fill(leak, { '#leakFound': '1', '#leakDone': '2', '#leakPending': '3' });
   await leak.getByRole('button', {name: '一键全 0'}).click();
-  assert.deepEqual(await values(leak.locator('tbody input')), ['2026-08-12', 'synthetic leak', 'synthetic result', ...Array(6).fill('0')]);
+  assert.deepEqual(await values(leak.locator('tbody tr:first-child input')), ['2026-08-12', 'synthetic leak', 'synthetic result', ...Array(6).fill('0')]);
   assert.deepEqual(await values(leak.locator('.sentence-editor input')), ['0', '0', '0']);
   assert.equal(await drain.inputValue(), '18');
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /发现漏点0处，处理完成0处，待处理0处/);
@@ -581,7 +602,7 @@ if(process.env.QA48_DOC) browserTest('48 to 49 preserves leak totals, manual dra
  page.on('dialog',d=>d.accept());
  await page.locator('#previousReportInput').setInputFiles(process.env.QA48_DOC);
  await page.waitForFunction(()=>document.querySelector('#reportIssue').value==='49' && document.querySelector('#importSource').textContent.includes('已读取'));
- assert.deepEqual((await values(page.locator('#leakCard tbody input'))).slice(-2),['6','6']);
+ assert.deepEqual((await values(page.locator('#leakCard tbody tr:first-child input'))).slice(-2),['6','6']);
  const manual=['#drainWeekLiquid','#drainWeekDust','#drainMonthLiquid','#drainMonthDust'];
  for(const id of manual)assert.equal(await page.locator(id).inputValue(),'');
  await nav(page,'station'); await page.locator(manual[0]).fill('0');
