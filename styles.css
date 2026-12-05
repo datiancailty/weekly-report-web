@@ -54,3 +54,15 @@
 .compressor-fault-grid td{min-width:0}
 .compressor-fault-grid td :is(input,select,textarea){box-sizing:border-box;min-width:0;max-width:100%;display:block}
 .compressor-fault-grid textarea{resize:vertical}
+
+.leak-auto-total:not([hidden]){display:block;min-height:30px;padding:5px;border:1px solid #cbd9e6;background:#f3f7fb;border-radius:5px}
+#drainCard .table-scroll+.table-scroll{margin-top:8px}
+#drainCard .drain-detail-grid th:first-child{width:8%}
+#drainCard .drain-detail-grid th:last-child{width:32%}
+#drainCard .word-grid :is(input,textarea){max-width:100%;min-width:0}
+.paste-work{padding:22px;display:grid;gap:12px;overflow:visible}
+.paste-work>.card-head{padding:0;margin:0}
+.paste-work :is(h4,.ai-privacy,.format-guide,.work-big-text){margin:0}
+.paste-work .work-big-text{width:100%;min-height:220px}
+.format-guide,.preview-title,.next-bar{flex-wrap:wrap;gap:8px}
+.output-preview pre,.format-guide code,#previousAnalysis{white-space:pre-wrap;overflow-wrap:anywhere}

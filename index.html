@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>站场生产运行周报助手 · 网页版</title>
-  <link rel="stylesheet" href="styles.css?v=v1.5.1" />
+  <link rel="stylesheet" href="styles.css?v=v1.6.0" />
 </head>
 <body>
   <div class="prototype-badge">网页版 · 文件不上传</div>
@@ -141,21 +141,21 @@
             <div class="card-head"><div><h3>检漏情况</h3><p>输出正文预览</p></div><div class="quick-actions"><button class="btn small zero-action">一键全 0</button></div></div>
             <details><summary>上期原始参考（检漏字段已回填，可修改）</summary><pre id="previousAnalysis" style="white-space:pre-wrap"></pre></details>
             <div class="sentence-editor">本周发现漏点 <input id="leakFound" data-zero type="number"> 处，处理完成 <input id="leakDone" data-zero type="number"> 处，待处理 <input id="leakPending" data-zero type="number"> 处。</div>
-            <div class="table-scroll"><table class="report-table leak-form word-grid"><thead><tr><th rowspan="2">序号</th><th rowspan="2">发现日期</th><th rowspan="2">漏点及状态</th><th rowspan="2">处理时间、措施及结果</th><th colspan="2">周累计</th><th colspan="2">月累计</th><th colspan="2" id="leakWorkYear">年累计</th></tr><tr><th>发现漏点</th><th>处理漏点</th><th>发现漏点</th><th>处理漏点</th><th>发现漏点</th><th>处理漏点</th></tr></thead><tbody><tr><td>1</td><td><input type="date"></td><td><input placeholder="可留空"></td><td><input placeholder="可留空"></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td></tr><tr id="leakTotalFields"><th colspan="4">合计</th><td><input id="leakTotal0" data-draft-named data-zero type="number" aria-label="合计周发现"><span></span></td><td><input id="leakTotal1" data-draft-named data-zero type="number" aria-label="合计周处理"><span></span></td><td><input id="leakTotal2" data-draft-named data-zero type="number" aria-label="合计月发现"><span></span></td><td><input id="leakTotal3" data-draft-named data-zero type="number" aria-label="合计月处理"><span></span></td><td><input id="leakTotal4" data-draft-named data-zero type="number" aria-label="合计年发现"><span></span></td><td><input id="leakTotal5" data-draft-named data-zero type="number" aria-label="合计年处理"><span></span></td></tr></tbody></table></div>
+            <div class="table-scroll"><table class="report-table leak-form word-grid"><thead><tr><th rowspan="2">序号</th><th rowspan="2">发现日期</th><th rowspan="2">漏点及状态</th><th rowspan="2">处理时间、措施及结果</th><th colspan="2">周累计</th><th colspan="2">月累计</th><th colspan="2" id="leakWorkYear">年累计</th></tr><tr><th>发现漏点</th><th>处理漏点</th><th>发现漏点</th><th>处理漏点</th><th>发现漏点</th><th>处理漏点</th></tr></thead><tbody><tr><td>1</td><td><input type="date"></td><td><input placeholder="可留空"></td><td><input placeholder="可留空"></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td><td><input data-zero></td></tr><tr id="leakTotalFields"><th colspan="4">合计</th><td><input id="leakTotal0" data-draft-named data-zero type="number" aria-label="合计周发现"><span class="leak-auto-total"></span></td><td><input id="leakTotal1" data-draft-named data-zero type="number" aria-label="合计周处理"><span class="leak-auto-total"></span></td><td><input id="leakTotal2" data-draft-named data-zero type="number" aria-label="合计月发现"><span class="leak-auto-total"></span></td><td><input id="leakTotal3" data-draft-named data-zero type="number" aria-label="合计月处理"><span class="leak-auto-total"></span></td><td><input id="leakTotal4" data-draft-named data-zero type="number" aria-label="合计年发现"><span class="leak-auto-total"></span></td><td><input id="leakTotal5" data-draft-named data-zero type="number" aria-label="合计年处理"><span class="leak-auto-total"></span></td></tr></tbody></table></div>
             <label class="leak-total-mode">合计来源 <select id="leakTotalMode" data-draft-named><option value="auto">与明细同步</option><option value="manual">独立填写</option></select></label>
           </article>
           <div class="grid two station-workbench">
             <article class="card" id="drainCard">
               <div class="card-head"><div><h3>排污情况</h3><p>本周、本月共四格由本期手填，不从上期带入。</p></div><button class="skip-btn zero-action">一键全 0</button></div>
               <div class="sentence-editor small-sentence">本周<span id="drainSentenceStation"></span>进行排污作业<input id="drainCount" data-zero aria-label="排污次数">次。</div>
-              <div class="table-scroll"><table class="report-table drain-grid word-grid"><tbody>
-                <tr><th>序号</th><th colspan="2">管 段</th><th colspan="2">场站</th><th colspan="2">作业日期</th><th colspan="2">作业位置及描述</th></tr>
-                <tr><td>1</td><td colspan="2"><input id="drainSegment" aria-label="管段" placeholder="可留空"></td><td colspan="2"><input disabled data-drain-station aria-label="场站"></td><td colspan="2"><input id="drainDate" type="date" aria-label="作业日期"></td><td colspan="2"><textarea id="drainDescription" aria-label="作业位置及描述" placeholder="没有可留空"></textarea></td></tr>
-                <tr><td>2</td><td colspan="2"></td><td colspan="2"></td><td colspan="2"></td><td colspan="2"></td></tr>
-                <tr><th colspan="9">全线排污量统计，液体m³、粉尘kg</th></tr>
-                <tr><th colspan="2">管 段</th><th colspan="2">本周</th><th colspan="2">本月</th><th colspan="2">本年</th><th>历年</th></tr>
-                <tr><td rowspan="2" colspan="2" id="drainTotalsStation"></td><td colspan="2"><label class="word-measure"><input id="drainWeekLiquid" aria-label="本周液体量" data-zero> m³</label></td><td colspan="2"><label class="word-measure">液体<input id="drainMonthLiquid" aria-label="本月液体量" data-zero> m³</label></td><td colspan="2"><label class="word-measure">液体<input id="drainYearLiquid" aria-label="本年液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainHistoryLiquid" aria-label="历年液体量" data-zero> m³</label></td></tr>
-                <tr><td colspan="2"><label class="word-measure"><input id="drainWeekDust" aria-label="本周粉尘量" data-zero> kg</label></td><td colspan="2"><label class="word-measure">粉尘<input id="drainMonthDust" aria-label="本月粉尘量" data-zero> kg</label></td><td colspan="2"><label class="word-measure">粉尘<input id="drainYearDust" aria-label="本年粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainHistoryDust" aria-label="历年粉尘量" data-zero> kg</label></td></tr>
+              <div class="table-scroll"><table class="report-table drain-detail-grid word-grid"><tbody>
+                <tr><th>序号</th><th>管 段</th><th>场站</th><th>作业日期</th><th>作业位置及描述</th></tr>
+                <tr><td>1</td><td><input id="drainSegment" aria-label="管段" placeholder="可留空"></td><td><input disabled data-drain-station aria-label="场站"></td><td><input id="drainDate" type="date" aria-label="作业日期"></td><td><textarea id="drainDescription" aria-label="作业位置及描述" placeholder="没有可留空"></textarea></td></tr>
+                <tr><td>2</td><td><input id="drainSegment2" data-draft-named aria-label="第2行管段"></td><td><span id="drainStation2"></span></td><td><input id="drainDate2" data-draft-named type="date" aria-label="第2行作业日期"></td><td><textarea id="drainDescription2" data-draft-named aria-label="第2行作业位置及描述"></textarea></td></tr>
+                </tbody></table></div><div class="table-scroll"><table class="report-table drain-grid word-grid"><tbody><tr><th colspan="5">全线排污量统计，液体m³、粉尘kg</th></tr>
+                <tr><th>管 段</th><th>本周</th><th>本月</th><th>本年</th><th>历年</th></tr>
+                <tr><td rowspan="2" id="drainTotalsStation"></td><td><label class="word-measure"><input id="drainWeekLiquid" aria-label="本周液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainMonthLiquid" aria-label="本月液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainYearLiquid" aria-label="本年液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainHistoryLiquid" aria-label="历年液体量" data-zero> m³</label></td></tr>
+                <tr><td><label class="word-measure"><input id="drainWeekDust" aria-label="本周粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainMonthDust" aria-label="本月粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainYearDust" aria-label="本年粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainHistoryDust" aria-label="历年粉尘量" data-zero> kg</label></td></tr>
               </tbody></table></div>
             </article>
             <article class="card" id="coordinationCard"><div class="card-head"><div><h3>需要协调解决的问题</h3><p>表格始终输出；无内容时仅保留空白单元格</p></div><button class="skip-btn all-clear">一键跳过</button></div><table class="report-table word-grid coordination-grid"><thead><tr><th>站场</th><th>需要协调解决的问题</th></tr></thead><tbody><tr><td id="coordinationStation"></td><td><textarea id="coordination" aria-label="需要协调解决的问题" placeholder="无事项可留空"></textarea></td></tr></tbody></table><div class="empty-hint"><span>✓</span> 跳过后仍输出原模板表格</div></article>
@@ -215,7 +215,7 @@
   <script src="default-template.js?v=web-6"></script>
   <script src="browser.js?v=v1.4.1"></script>
   <script src="legacy.js?v=web-11"></script>
-  <script src="word.js?v=v1.4.1"></script>
-  <script src="app.js?v=v1.5.1"></script>
+  <script src="word.js?v=v1.6.0"></script>
+  <script src="app.js?v=v1.6.0"></script>
 </body>
 </html>

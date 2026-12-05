@@ -116,6 +116,36 @@ browserTest('stop forms fit desktop at default zoom and station workbenches pres
   assert.equal(await page.locator('#leakTotal0').isVisible(),false);
 });
 
+browserTest('all six pages fit the viewport and leak/drain columns retain their mappings', async page => {
+  for(const width of [390,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    const issues=await page.evaluate(()=>[...document.querySelectorAll('.nav-item[data-page]')].flatMap(nav=>{
+      showPage(nav.dataset.page);
+      const section=document.querySelector('.page.active');
+      section.querySelectorAll('.output-preview').forEach(x=>x.classList.remove('collapsed'));
+      section.querySelectorAll('details').forEach(x=>x.open=true);
+      return document.documentElement.scrollWidth>innerWidth?[nav.dataset.page]:[];
+    }));
+    assert.deepEqual(issues,[],`viewport ${width}`);
+  }
+  await page.evaluate(()=>showPage('station'));
+  assert.deepEqual(await page.locator('.leak-auto-total').allTextContents(),Array(6).fill('—'));
+  const aligned=await page.evaluate(()=>{
+    const tr=document.querySelectorAll('.drain-grid tr');
+    return [...tr[1].cells].every((cell,i)=>Math.abs(cell.getBoundingClientRect().left-tr[2].cells[i].getBoundingClientRect().left)<1);
+  });
+  assert.ok(aligned);
+  await page.locator('#drainDescription2').fill('第二行测试');
+  assert.match(await page.locator('.drain-preview tr:nth-child(3)').textContent(),/第二行测试/);
+  const exported=await page.evaluate(async()=>{
+    const {blob}=await ReportBrowser.request('/api/export',collectData());
+    const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+    const xml=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+    return xml.getElementsByTagNameNS('*','tbl')[4].getElementsByTagNameNS('*','tr')[2].textContent;
+  });
+  assert.match(exported,/第二行测试/);
+});
+
 browserTest('default blank master exports without selecting any file', async page => {
   const summary = await page.evaluate(async () => {
     const {blob, filename} = await window.ReportBrowser.request('/api/export', {year: 2026, issue: 30, compressors: [], compressor_fault: {}});
