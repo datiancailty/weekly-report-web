@@ -144,6 +144,8 @@ browserTest('all six pages fit the viewport and leak/drain columns retain their 
     }));
     assert.deepEqual(checks,[true,true],`viewport ${width}`);
   }
+  await page.locator('#drainStation1').fill('第一行测试站');
+  assert.equal(await page.locator('.drain-preview tr:nth-child(2) td:nth-child(3)').textContent(),'第一行测试站');
   assert.equal(await page.locator('#drainStation2Manual').inputValue(),'');
   await page.locator('#drainDescription2').fill('第二行测试');
   assert.match(await page.locator('.drain-preview tr:nth-child(3)').textContent(),/第二行测试/);
@@ -151,7 +153,9 @@ browserTest('all six pages fit the viewport and leak/drain columns retain their 
     const {blob}=await ReportBrowser.request('/api/export',collectData());
     const zip=await JSZip.loadAsync(await blob.arrayBuffer());
     const xml=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
-    return [...xml.getElementsByTagNameNS('*','tbl')[4].getElementsByTagNameNS('*','tr')[2].getElementsByTagNameNS('*','tc')].map(cell=>cell.textContent);
+    const rows=xml.getElementsByTagNameNS('*','tbl')[4].getElementsByTagNameNS('*','tr');
+    if(rows[1].getElementsByTagNameNS('*','tc')[2].textContent!=='第一行测试站')throw new Error('First drainage station did not export');
+    return [...rows[2].getElementsByTagNameNS('*','tc')].map(cell=>cell.textContent);
   });
   const station=page.locator('.drain-preview tr:nth-child(3) td:nth-child(3)');
   assert.equal(await station.textContent(),'');

@@ -662,7 +662,7 @@
     row(3, 2, ['1', value(leak, 'date'), value(leak, 'status'), value(leak, 'result'), ...counters]);
     row(3, 3, [...Array(4).fill('合计'), ...(data.leak_total_override ?? counters)]);
     const drain = data.drain_detail;
-    const place = value(drain, 'date') || value(drain, 'description') ? stationLabel : '';
+    const place = value(drain, 'station', value(drain, 'date') || value(drain, 'description') ? stationLabel : '');
     const merged = [value(drain, 'segment'), place, value(drain, 'date'), value(drain, 'description')];
     row(4, 1, ['1', ...merged.flatMap(val => [val, val])]);
     const second = data.drain_detail2;
