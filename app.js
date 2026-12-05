@@ -51,6 +51,17 @@ function runtimeOutput(calcField,officialField,value,active){
  calcField.value=value;
  if(active)officialField.value=value;
 }
+// A blank override selects automatic calculation; zero is an explicit override.
+function settledHours(automatic, override='', digits=0){
+ const chosen=override!==''?override:automatic;
+ if(chosen===null||chosen==='')return '';
+ const scale=10**digits;
+ return String(Math.round(Number(chosen)*scale)/scale);
+}
+function correctedOutput(row,field,official,automatic,active){
+ const override=row.querySelector(`[data-correct="${field}"]`).value;
+ runtimeOutput(row.querySelector(field),official,settledHours(automatic,override),active||override!=='');
+}
 function recalcCompressors(row){
  for(const calc of row?[row]:document.querySelectorAll('.compressor-calc-row')){
   const table=document.querySelector(`.compressor-row[data-unit="${calc.dataset.unit}"]`);
@@ -63,9 +74,9 @@ function recalcCompressors(row){
   const week=projected!==null&&hasNumber(previous)?projected-num(previous):null;
   const since=week!==null&&hasNumber(previousFault)?num(previousFault)+week:null;
   calc.querySelector('.calc-offset').value=fmt(offset);
-  runtimeOutput(calc.querySelector('.calc-projected'),table.querySelector('.total'),projected===null?'':fmt(projected),active);
-  runtimeOutput(calc.querySelector('.calc-week'),table.querySelector('.run'),week===null?'':fmt(week),active);
-  runtimeOutput(calc.querySelector('.calc-current-fault'),table.querySelector('.since-fault'),since===null?'':fmt(since),active);
+  correctedOutput(calc,'.calc-projected',table.querySelector('.total'),projected,active);
+  correctedOutput(calc,'.calc-week',table.querySelector('.run'),week,active);
+  correctedOutput(calc,'.calc-current-fault',table.querySelector('.since-fault'),since,active);
  }
  checkCompressors();
  if(!row)renderPreviews();
@@ -79,20 +90,21 @@ function recalcAirCompressors(row){
   const hours=window.ReportWord.airHours(prior,raw,offset,Boolean(importedSource));
   calc.querySelector('.air-offset').value=fmt(offset);
   calc.querySelector('.air-projected').value=hours.added===null?'':fmt(hours.added);
-  runtimeOutput(calc.querySelector('.air-total'),el(calc.dataset.unit==='A'?'airA':'airB'),hours.total===null?'':String(Math.round(hours.total)),active);
+  correctedOutput(calc,'.air-total',el(calc.dataset.unit==='A'?'airA':'airB'),hours.total,active);
  }
  if(!row)renderPreviews();
 }
 function recalcGenerators(row){
  for(const calc of row?[row]:document.querySelectorAll('.generator-calc-row')){
   const table=document.querySelector(`.generator-table tr[data-unit="${calc.dataset.unit}"]`);
-  const offset=table.querySelector('select').value==='运行'?timeOffsetHours:0;
+  const diesel=calc.dataset.unit==='柴油发电机';
+  const offset=!diesel&&table.querySelector('select').value==='运行'?timeOffsetHours:0;
   const current=calc.querySelector('.gen-current').value;
   const previous=calc.querySelector('.gen-prev').value;
   const active=usesRuntimeCalculation(calc,current);
   const projected=hasNumber(current)?num(current)+offset:null;
-  const week=projected!==null&&hasNumber(previous)?fmt(projected-num(previous)):'';
-  const total=projected===null?'':String(Math.round(projected));
+  const week=projected!==null&&hasNumber(previous)?(diesel?settledHours(projected-num(previous),'',1):fmt(projected-num(previous))):'';
+  const total=settledHours(projected,'',diesel?1:0);
   calc.querySelector('.gen-offset').value=fmt(offset);
   calc.querySelector('.gen-projected').value=projected===null?'':fmt(projected);
   runtimeOutput(calc.querySelector('.gen-week'),table.querySelector('.gen-hours'),week,active);
@@ -146,7 +158,7 @@ function bindRuntimeCalculation(rowSelector,currentSelector,recalc){
  document.querySelectorAll(rowSelector).forEach(row=>{
   row.addEventListener('input',e=>{
    if(!e.target.matches('input:not([readonly]), select'))return;
-   if(e.target.matches(currentSelector))row.dataset.calcActive='true';
+   if(e.target.matches('[data-correct]')||e.target.matches(currentSelector))row.dataset.calcActive='true';
    recalc(row);
   });
  });
@@ -247,7 +259,7 @@ el('previousReportInput').addEventListener('change',async e=>{
   if(!result.period)throw new Error('未识别到有效期次，请选择已填写的上一期周报');
   const target=window.ReportBrowser.activePeriod(), next=window.ReportDates.nextPeriod(result.period.year,result.period.issue);
   if(!samePeriod(target,next)&&!confirmPeriodReset(next)){input.value="";return}
-  const replaced=[...document.querySelectorAll('#leakCard input,#drainYearLiquid,#drainYearDust,#drainHistoryLiquid,#drainHistoryDust,.compressor-row input:not([data-unit-name]),.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.generator-calc-row input:not([readonly]),.generator-table tr:not(:last-child) .gen-hours,.generator-table tr:not(:last-child) .gen-total')];
+  const replaced=[...document.querySelectorAll('#leakCard input,#drainCount,#drainYearLiquid,#drainYearDust,#drainHistoryLiquid,#drainHistoryDust,.compressor-row input:not([data-unit-name]),.compressor-calc-row input:not([readonly]),.air-calc-row input:not([readonly]),.generator-calc-row input:not([readonly]),.generator-table tr .gen-hours,.generator-table tr .gen-total')];
   if(replaced.some(f=>f.value!==''&&f.value!==f.defaultValue)&&!window.confirm('导入将替换可识别的设备累计、检漏及排污本年／历年值，并重新计算相关结果。是否继续？')){input.value='';return}
   window.ReportBrowser.bindPrevious(result);window.ReportBrowser.applyNextPeriodFromPrevious(result);applyImportedPrevious(result);toast('已读取上期周报，请核对回填和未识别项');
  }catch(err){if(input.files[0]===file){input.value='';toast('导入失败：'+err.message)}}
@@ -261,6 +273,10 @@ function resetImportedSource(){setImportSource(null);el('previousAnalysis').text
 
 function applyImportedPrevious(d){
  setImportSource(d.import_source);
+ el('drainCount').value='';
+ document.querySelectorAll('[data-correct]').forEach(field=>field.value='');
+ restoreRuntimeDerivedRows([]);
+ document.querySelectorAll('.calc-current-total,.air-current,.gen-current,.compressor-row .run,.compressor-row .total,.compressor-row .since-fault,#airA,#airB,.gen-hours,.gen-total').forEach(field=>field.value='');
  const missing=[];
  const put=(field,value,label)=>{if(value==null||value===''){missing.push(label);return false}field.value=value;return true};
  document.querySelectorAll('.compressor-row').forEach(r=>{
@@ -271,7 +287,7 @@ function applyImportedPrevious(d){
  });
  for(const unit of ['A','B'])put(document.querySelector(`.air-calc-row[data-unit="${unit}"] .air-prev`),d[`air_${unit.toLowerCase()}`],`空压机 ${unit} 上次累计`);
  document.querySelectorAll('.generator-calc-row').forEach(calc=>{
-  const id=calc.dataset.unit[0], x=d.generators?.find(item=>new RegExp(`^${id}[#＃]燃气发电机$`).test(item.unit.replace(/\s/g,'')));
+  const id=calc.dataset.unit[0], x=d.generators?.find(item=>calc.dataset.unit==='柴油发电机'?item.unit.replace(/\s/g,'')==='柴油发电机':new RegExp(`^${id}[#＃]燃气发电机$`).test(item.unit.replace(/\s/g,'')));
   put(calc.querySelector('.gen-prev'),x?.total,calc.dataset.unit+' 上次累计');
  });
  const analysis=d.previous_analysis;

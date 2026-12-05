@@ -326,7 +326,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.equal(await page.locator(firstCompressor).locator('[disabled]').inputValue(), '168');
   assert.deepEqual(await values(page.locator(firstCompressor).locator('input:not([disabled],[data-unit-name])')), Array(6).fill(''));
   assert.equal(await page.locator('#unitName1').inputValue(), 'CC401');
-  assert.deepEqual(await values(page.locator(firstCompCalc).locator('input:not(.calc-offset)')), Array(6).fill(''));
+  assert.deepEqual(await values(page.locator(firstCompCalc).locator('input:not(.calc-offset)')), Array(9).fill(''));
   assert.match(await page.locator('#compressorValidation').innerText(), /符合要求/);
   assert.equal(await page.locator('.unit-block input[placeholder="停机原因"]').first().inputValue(), 'separate detail');
 
@@ -343,7 +343,7 @@ browserTest('runtime clear buttons leave fixed rows, status and other cards inta
   assert.match(await page.locator('#genRemain').innerText(), /210 h，超过 170 h/);
   await air.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
   assert.equal(await page.locator(airA).locator('.air-status').inputValue(), '备用');
-  assert.deepEqual(await values(air.locator('input:not(.air-offset)')), Array(10).fill(''));
+  assert.deepEqual(await values(air.locator('input:not(.air-offset)')), Array(12).fill(''));
   assert.equal(await diesel.locator('.gen-hours').inputValue(), '200');
   await gen.getByRole('button', {name: '清空填写及计算值', exact: true}).click();
   assert.equal(await gen.locator('tbody tr').count(), 4);
@@ -543,4 +543,39 @@ if(process.env.QA48_DOC) browserTest('48 to 49 preserves leak totals, manual dra
  assert.ok(result.date);assert.equal(result.tables,13);
  assert.deepEqual(result.drain[0].slice(1,3),['0 m³','']);
  assert.deepEqual(result.drain[1].slice(1,3),['','']);
+});
+
+browserTest('runtime overrides revert to automatic; diesel decimals round-trip; sewage resets', async page => {
+ await nav(page,'compressor');
+ await page.locator('#toggleCompressorCalc').click();
+ const calc=page.locator(firstCompCalc);
+ await fill(calc,{'.calc-prev-total':'100','.calc-current-total':'267.4'});
+ await calc.locator('summary').click();
+ await calc.locator('[data-correct=".calc-week"]').fill('168');
+ assert.equal(await calc.locator('.calc-week').inputValue(),'168');
+ await calc.locator('[data-correct=".calc-week"]').fill('');
+ assert.equal(await calc.locator('.calc-week').inputValue(),'167');
+ await nav(page,'runtime');
+ await page.locator('#toggleAirCalc').click();
+ const air=page.locator(airA);
+ await air.locator('summary').click();
+ await air.locator('[data-correct]').fill('42');
+ assert.equal(await page.locator('#airA').inputValue(),'42');
+ await page.locator('#toggleGeneratorCalc').click();
+ const diesel=page.locator('.generator-calc-row[data-unit="柴油发电机"]');
+ await fill(diesel,{'.gen-prev':'100','.gen-current':'112.5'});
+ assert.equal(await diesel.locator('.gen-offset').inputValue(),'0');
+ assert.equal(await diesel.locator('.gen-week').inputValue(),'12.5');
+ page.on('dialog',dialog=>dialog.accept());
+ const result=await page.evaluate(async()=>{
+  const payload=collectData(); payload.drain_count='9';
+  const {blob}=await ReportBrowser.request('/api/export',payload);
+  const parsed=await ReportWord.importPrevious(await blob.arrayBuffer(),'synthetic.docx');
+  document.querySelector('#drainCount').value='8';
+  applyImportedPrevious(parsed);
+  return {diesel:parsed.generators.find(r=>r.unit==='柴油发电机').total, drain:collectData().drain_count, override:document.querySelector('#air-total-override-1').value};
+ });
+ assert.equal(String(result.diesel),'112.5');
+ assert.equal(result.drain,'');
+ assert.equal(result.override,'');
 });

@@ -332,6 +332,7 @@
     const total = !error && measured !== null ? measured + offset : null;
     return {error, note: roundedOverlap ? '上期 Word 累计为取整值，无法准确计算本期新增；可填入实际的上期读数' : '', added: total !== null && prior !== null && !roundedOverlap ? total - prior : null, total};
   }
+  const dieselHours = raw => String(raw??'').trim()===''?'':String(Math.round(Number(raw)*10)/10);
   function checkHours(values, mode) {
     const invalid = [], parsed = [];
     for (const [i, val] of values.entries()) {
@@ -347,7 +348,8 @@
     const scale = 10n ** BigInt(digits), cap = 170n * scale;
     const scaled = x => BigInt(x.whole + x.fraction.padEnd(digits, '0'));
     const total = parsed.reduce((sum, x) => sum + scaled(x), 0n);
-    const wordTotal = parsed.reduce((sum, x) => sum + x.integer, 0n);
+    const wordTenths = parsed.reduce((sum,x)=>sum+(mode==='generator'&&x.i===3?BigInt(Math.round(Number(`${x.whole}.${x.fraction}`)*10)):x.integer*10n),0n);
+    const wordTotal = wordTenths/10n + (wordTenths%10n?'.'+wordTenths%10n:'');
     const display = `${total / scale}${digits ? '.' + String(total % scale).padStart(digits, '0').replace(/0+$/, '') : ''}`.replace(/\.$/, '');
     let error = '';
     if (invalid.length) error = `第 ${invalid.join('、')} 项时长必须是非负十进制数字（或留空）`;
@@ -356,7 +358,7 @@
       if (over.length) error = `第 ${over.join('、')} 台压缩机本周运行时间超过 170 h`;
     } else if (mode === 'generator') {
       if (total > cap) error = `发电机原始时长合计 ${display} h，超过 170 h`;
-      else if (wordTotal > 170n) error = `发电机 Word 逐行取整后合计 ${wordTotal} h，超过 170 h；请核对读数`;
+      else if (wordTenths > 1700n) error = `发电机 Word 逐行取整后合计 ${wordTotal} h，超过 170 h；请核对读数`;
     }
     return {error, total: display, wordTotal: String(wordTotal)};
   }
@@ -674,7 +676,7 @@
     generators.forEach((unit, i) => {
       const canonical = i < 3 ? `${i + 1}#燃气发电机` : '柴油发电机';
       const item = unitData(data.generators, unit) ?? unitData(data.generators, canonical);
-      row(7, i + 2, [unit, value(item, 'status', '备用'), magnitude(item, 'week', ''), magnitude(item, 'total', ''), value(item, 'reason')]);
+      row(7, i + 2, [unit, value(item, 'status', '备用'), ...(i===3?['week','total'].map(key=>dieselHours(value(item,key,''))):[magnitude(item,'week',''),magnitude(item,'total','')]), value(item, 'reason')]);
       row(8, i + 1, [stationLabel, unit, ...faultKeys.map(key => value(data.generator_faults?.[unit] ?? data.generator_faults?.[canonical], key))]);
     });
     row(9, 1, [stationLabel, ground.text]);
