@@ -120,7 +120,8 @@ test('confirmed next report clears prior-period content; cancel leaves it untouc
   assert.equal(get('reportIssue').value, '1');
   assert.equal(get('signDate').value, '2021-01-02');
   assert.equal(window.collectData().time_offset.period_end, '2021-01-02T07:00:00.000Z');
-  for (const id of ['workText', 'rawWorkText', 'imageCaption', 'reportPrefix', 'preparedBy', 'leakFound']) assert.equal(get(id).value, '', id);
+  for (const id of ['workText', 'rawWorkText', 'imageCaption', 'preparedBy', 'leakFound']) assert.equal(get(id).value, '', id);
+  assert.equal(get('reportPrefix').value,'08020');
   assert.doesNotMatch(get('promptText').value, /OLD_/);
   assert.doesNotMatch(get('importSource').textContent, /old\.docx/);
   assert.equal(get('nextWork').value, training);

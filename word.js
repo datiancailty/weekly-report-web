@@ -691,8 +691,7 @@
     for (const entry of Object.values(pkg.zip.files)) if (entry.dir) delete pkg.zip.files[entry.name];
     const blob = await pkg.zip.generateAsync({type: 'blob', mimeType: MIME, compression: 'DEFLATE'});
     // The optional report number, if printed together with the cover title, comes from the master.
-    const prefix = paragraphs.map(paragraphText).find(line => /^\s*\d{4,8}\s+.*生产运行周报/.test(line))?.match(/^\s*\d{4,8}/)[0].trim();
-    return {blob, filename: `${prefix ? `${prefix} ` : ''}${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
+    return {blob, filename: `08020 ${stationLabel}第${issue}期生产运行周报${period.end.replace(/-/g, '')}.docx`};
   }
 
   window.ReportWord = Object.freeze({inspectTemplate, importPrevious, exportDocx, checkHours, stationName, temperature, airHours, rounded, stopDate, drainMeasure});

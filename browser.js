@@ -275,6 +275,7 @@
       const key=fieldKey(field,i), legacyKey=field.id==='compressorFaultUnit'?`SELECT:${i}`:key;
       let val=Object.hasOwn(draft.values,key)?draft.values[key]:draft.values[legacyKey];
       if(airUnitKey && draft.values[airUnitKey]==='second' && typeof val==='string' && val.trim() && Number.isFinite(Number(val)))val=String(Number(val)/3600);
+      if(field.id==='reportPrefix'){field.value=field.defaultValue;return;}
       if(!['reportPeriod','reportDate'].includes(field.id))field.value=typeof val==='string'&&val.length<=2000000?val:(field.tagName==='SELECT'?field.options[0]?.value??'':field.defaultValue);
     });
     if(!Object.hasOwn(draft.values,'meetingWork')){
@@ -321,12 +322,9 @@
       }
       if(templatePending||!template)throw new Error('请先在「00 基本信息」选择并校验原 WPS .docx 模板');
       if(!deviceBinding||!templateBinding)throw new Error('请核对站场及机组与模板是否一致');
-      const prefix=el('reportPrefix').value.trim();
-      if(prefix&&!/^\d{1,8}$/.test(prefix))throw new Error('文件编号前缀只能填写 1 至 8 位数字');
       const labels=formIdentity();
       if(!sameDevices(labels,deviceBinding) && (payload.import_source || unboundReadings()) && !window.confirm('当前站场或机组编号与所绑定的文件不同。读数仍按原机组行顺序写入；确认使用当前名称导出？'))throw new Error('已取消导出，原有内容未更改');
       const out=await window.ReportWord.exportDocx(template,{...payload,station:labels.station,compressor_labels:labels.compressor_ids,next_work:withTraining(payload.next_work)});
-      if(prefix)out.filename=`${prefix} ${out.filename.replace(/^\d{1,8}\s+/,'')}`;
       return out;
     }
     throw new Error('网页版不支持该操作');

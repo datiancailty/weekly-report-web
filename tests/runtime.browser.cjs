@@ -60,6 +60,16 @@ browserTest('default blank master exports without selecting any file', async pag
   assert.match(await page.locator('#templateStatus').textContent(), /已就绪：内置空白母版/);
 });
 
+browserTest('Word download and notification share the fixed prefix and current period', async page => {
+  for (const [issue, date] of [[48,'20261128'],[49,'20261205']]) {
+    await page.evaluate(issue=>{ReportBrowser.selectPeriod(ReportDates.period(2026,issue)); ReportBrowser.updatePeriod();},issue);
+    const expected=`08020 WKC3站第${issue}期生产运行周报${date}.docx`;
+    const download=page.waitForEvent('download');
+    await page.locator('#previewBtn').click();
+    assert.equal((await download).suggestedFilename(),expected);
+    assert.ok(await page.getByText(`已生成 ${expected}`,{exact:true}).isVisible());
+  }
+});
 browserTest('section nine keeps manually edited meeting notes separate from GPT and exports both headings', async page => {
   assert.equal(await page.locator('#meetingWork').inputValue(), '1、本周无更新。');
   assert.match(await page.locator('#promptText').inputValue(), /不整理例会纪要/);
