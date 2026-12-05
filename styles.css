@@ -66,3 +66,9 @@
 .paste-work .work-big-text{width:100%;min-height:220px}
 .format-guide,.preview-title,.next-bar{flex-wrap:wrap;gap:8px}
 .output-preview pre,.format-guide code,#previousAnalysis{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.drain-period-table{table-layout:fixed;width:100%;min-width:720px}
+.drain-period-table col{width:20%}
+.drain-period-table :is(th,td){text-align:center;white-space:normal;overflow-wrap:anywhere}
+.table-scroll:has(>.drain-preview)+.table-scroll{margin-top:8px}
+#drainStation2{background:#edf4f8}

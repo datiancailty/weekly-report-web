@@ -405,8 +405,10 @@ function leakPreview(d){
 }
 function drainPreview(d){
  const station=wordStation(d.station), detail=d.drain_detail;
- const measures=(key,label,unit)=>['week','month','year','history'].map((period,i)=>[window.ReportWord.drainMeasure(d[`drain_${period}_${key}`],i?label:'',unit),i===3?1:2]);
- return reportTable([reportRow(['序号',['管 段',2],['场站',2],['作业日期',2],['作业位置及描述',2]],'th'),reportRow([1,[detail.segment,2],[(detail.date||detail.description)?station:'',2],[detail.date,2],[detail.description,2]]),reportRow([2,[d.drain_detail2.segment,2],[(d.drain_detail2.date||d.drain_detail2.description)?station:'',2],[d.drain_detail2.date,2],[d.drain_detail2.description,2]]),reportRow([['全线排污量统计，液体m³、粉尘kg',9]],'th'),reportRow([['管 段',2],['本周',2],['本月',2],['本年',2],'历年'],'th'),reportRow([[station,2,2],...measures('liquid','液体','m³')]),reportRow(measures('dust','粉尘','kg'))],'drain-preview');
+ const measures=(key,label,unit)=>['week','month','year','history'].map((period,i)=>window.ReportWord.drainMeasure(d[`drain_${period}_${key}`],i?label:'',unit));
+ const detailRow=(item,i)=>reportRow([i,item.segment,(item.date||item.description||(i===2&&item.segment))?station:'',item.date,item.description]);
+ return reportTable([reportRow(['序号','管 段','场站','作业日期','作业位置及描述'],'th'),detailRow(detail,1),detailRow(d.drain_detail2,2)],'drain-preview')+
+ reportTable([reportRow([['全线排污量统计，液体m³、粉尘kg',5]],'th'),reportRow(['管 段','本周','本月','本年','历年'],'th'),reportRow([[station,1,2],...measures('liquid','液体','m³')]),reportRow(measures('dust','粉尘','kg'))],'drain-period-table');
 }
 function renderPreviews(){
  el('airReadingsError').textContent=[...document.querySelectorAll('.air-calc-row')].map(row=>{
@@ -426,7 +428,7 @@ function renderPreviews(){
  const drainStation=wordStation(d.station);
  el('drainSentenceStation').textContent=drainStation;
  el('drainTotalsStation').textContent=drainStation;
- el('drainStation2').textContent=(d.drain_detail2.date||d.drain_detail2.description)?drainStation:'';
+ el('drainStation2').value=drainStation;
  document.querySelector('[data-drain-station]').value=(d.drain_detail.date||d.drain_detail.description)?drainStation:'';
  el('coordinationStation').textContent=wordStation(d.station);
  el('leakWorkYear').textContent=d.year?`${d.year}年累计`:'年累计';

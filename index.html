@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; worker-src 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>站场生产运行周报助手 · 网页版</title>
-  <link rel="stylesheet" href="styles.css?v=v1.6.0" />
+  <link rel="stylesheet" href="styles.css?v=v1.6.1" />
 </head>
 <body>
   <div class="prototype-badge">网页版 · 文件不上传</div>
@@ -151,8 +151,8 @@
               <div class="table-scroll"><table class="report-table drain-detail-grid word-grid"><tbody>
                 <tr><th>序号</th><th>管 段</th><th>场站</th><th>作业日期</th><th>作业位置及描述</th></tr>
                 <tr><td>1</td><td><input id="drainSegment" aria-label="管段" placeholder="可留空"></td><td><input disabled data-drain-station aria-label="场站"></td><td><input id="drainDate" type="date" aria-label="作业日期"></td><td><textarea id="drainDescription" aria-label="作业位置及描述" placeholder="没有可留空"></textarea></td></tr>
-                <tr><td>2</td><td><input id="drainSegment2" data-draft-named aria-label="第2行管段"></td><td><span id="drainStation2"></span></td><td><input id="drainDate2" data-draft-named type="date" aria-label="第2行作业日期"></td><td><textarea id="drainDescription2" data-draft-named aria-label="第2行作业位置及描述"></textarea></td></tr>
-                </tbody></table></div><div class="table-scroll"><table class="report-table drain-grid word-grid"><tbody><tr><th colspan="5">全线排污量统计，液体m³、粉尘kg</th></tr>
+                <tr><td>2</td><td><input id="drainSegment2" data-draft-named aria-label="第2行管段"></td><td><input id="drainStation2" readonly data-draft-named aria-label="第2行场站"></td><td><input id="drainDate2" data-draft-named type="date" aria-label="第2行作业日期"></td><td><textarea id="drainDescription2" data-draft-named aria-label="第2行作业位置及描述"></textarea></td></tr>
+                </tbody></table></div><div class="table-scroll"><table class="report-table drain-grid word-grid drain-period-table"><colgroup><col span="5"></colgroup><tbody><tr><th colspan="5">全线排污量统计，液体m³、粉尘kg</th></tr>
                 <tr><th>管 段</th><th>本周</th><th>本月</th><th>本年</th><th>历年</th></tr>
                 <tr><td rowspan="2" id="drainTotalsStation"></td><td><label class="word-measure"><input id="drainWeekLiquid" aria-label="本周液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainMonthLiquid" aria-label="本月液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainYearLiquid" aria-label="本年液体量" data-zero> m³</label></td><td><label class="word-measure">液体<input id="drainHistoryLiquid" aria-label="历年液体量" data-zero> m³</label></td></tr>
                 <tr><td><label class="word-measure"><input id="drainWeekDust" aria-label="本周粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainMonthDust" aria-label="本月粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainYearDust" aria-label="本年粉尘量" data-zero> kg</label></td><td><label class="word-measure">粉尘<input id="drainHistoryDust" aria-label="历年粉尘量" data-zero> kg</label></td></tr>
@@ -215,7 +215,7 @@
   <script src="default-template.js?v=web-6"></script>
   <script src="browser.js?v=v1.4.1"></script>
   <script src="legacy.js?v=web-11"></script>
-  <script src="word.js?v=v1.6.0"></script>
-  <script src="app.js?v=v1.6.0"></script>
+  <script src="word.js?v=v1.6.1"></script>
+  <script src="app.js?v=v1.6.1"></script>
 </body>
 </html>

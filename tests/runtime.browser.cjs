@@ -130,11 +130,21 @@ browserTest('all six pages fit the viewport and leak/drain columns retain their 
   }
   await page.evaluate(()=>showPage('station'));
   assert.deepEqual(await page.locator('.leak-auto-total').allTextContents(),Array(6).fill('—'));
-  const aligned=await page.evaluate(()=>{
-    const tr=document.querySelectorAll('.drain-grid tr');
-    return [...tr[1].cells].every((cell,i)=>Math.abs(cell.getBoundingClientRect().left-tr[2].cells[i].getBoundingClientRect().left)<1);
-  });
-  assert.ok(aligned);
+  for(const width of [390,1024,1440]){
+    await page.setViewportSize({width,height:900});
+    const checks=await page.evaluate(()=>[...document.querySelectorAll('.drain-period-table')].map(table=>{
+      const [,head,liquid,dust]=table.rows;
+      const second=[liquid.cells[0],...dust.cells];
+      return getComputedStyle(table).tableLayout==='fixed' && [...head.cells].every((cell,i)=>{
+        const h=cell.getBoundingClientRect();
+        return h.width>0 && [liquid.cells[i],second[i]].every(td=>{
+          const r=td.getBoundingClientRect();return Math.abs(h.left-r.left)<1&&Math.abs(h.right-r.right)<1;
+        });
+      });
+    }));
+    assert.deepEqual(checks,[true,true],`viewport ${width}`);
+  }
+  assert.equal(await page.locator('#drainStation2').inputValue(),'WKC3站');
   await page.locator('#drainDescription2').fill('第二行测试');
   assert.match(await page.locator('.drain-preview tr:nth-child(3)').textContent(),/第二行测试/);
   const exported=await page.evaluate(async()=>{
@@ -596,8 +606,8 @@ browserTest('drain zero action updates count, measures and preview without chang
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /排污作业0次/);
   assert.match(await page.locator('#preview-2 .preview-body').textContent(), /synthetic segment/);
   assert.equal(await drain.locator('tbody tr').count(), 7);
-  assert.equal(await page.locator('.drain-preview tr').count(), 7);
-  assert.equal(await page.locator('.drain-preview tr').nth(3).locator('th').getAttribute('colspan'), '9');
+  assert.equal(await page.locator('.drain-preview tr').count(), 3);
+  assert.equal(await page.locator('#preview-2 .drain-period-table tr').first().locator('th').getAttribute('colspan'), '5');
 });
 
 browserTest('unsupported add/carry actions are gone and each fixed stop row still supports clearing', async page => {

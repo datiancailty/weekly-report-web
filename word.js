@@ -668,7 +668,7 @@
     const second = data.drain_detail2;
     const secondValues = ['segment','date','description'].map(key => value(second,key));
     requireThat(drainOffset || !secondValues.some(Boolean), '所选 Word 母版没有排污明细第 2 行，请选用双行母版或清空第 2 行。');
-    if (drainOffset) row(4, 2, ['2', ...[secondValues[0], secondValues[1] || secondValues[2] ? stationLabel : '', ...secondValues.slice(1)].flatMap(val => [val,val])]);
+    if (drainOffset) row(4, 2, ['2', ...[secondValues[0], secondValues.some(Boolean) ? stationLabel : '', ...secondValues.slice(1)].flatMap(val => [val,val])]);
     put(4, 4 + drainOffset, 0, stationLabel);
     ['week', 'month', 'year', 'history'].forEach((key, i) => {
       put(4, 4 + drainOffset, 2 + i * 2, drainMeasure(data[`drain_${key}_liquid`],i?'液体':'','m³'));
