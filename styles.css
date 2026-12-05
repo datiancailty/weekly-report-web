@@ -14,3 +14,19 @@
 
 #preview-6 th:first-child{width:25%}#preview-6 td:nth-child(2){text-align:left}
 .stop-form-grid .unit-title::before{content:"日期";font-weight:bold}.stop-form-grid .unit-title b:not(:empty)::after{content:"机组"}
+.runtime-correction{grid-column:1/-1;min-width:0}
+.runtime-correction[open]{display:flex;align-items:center;gap:12px}
+.runtime-correction .correction-fields{display:flex;align-items:center;gap:12px}
+.runtime-correction summary{white-space:nowrap;cursor:pointer;padding:6px 0}
+.runtime-correction label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.runtime-correction input{width:100px}
+#page-station .station-workbench{grid-template-columns:minmax(0,1fr)}
+#drainCard,.compact-table{min-width:0}
+#drainCard .word-grid{min-width:720px;table-layout:fixed}
+#drainCard .word-measure{display:flex;align-items:center;gap:4px;white-space:nowrap}
+#drainCard .word-measure input{min-width:0;flex:1}
+.report-table.compressor-fault-grid{display:table;min-width:740px}
+.compressor-fault-grid td{vertical-align:middle}
+.compressor-fault-grid input,.compressor-fault-grid select,.compressor-fault-grid textarea{margin:0}
+.leak-preview{min-width:680px}
+.leak-preview th,.leak-preview td{text-align:center}

@@ -107,8 +107,11 @@ function recalcGenerators(row){
   const total=settledHours(projected,'',diesel?1:0);
   calc.querySelector('.gen-offset').value=fmt(offset);
   calc.querySelector('.gen-projected').value=projected===null?'':fmt(projected);
-  runtimeOutput(calc.querySelector('.gen-week'),table.querySelector('.gen-hours'),week,active);
-  runtimeOutput(calc.querySelector('.gen-official-total'),table.querySelector('.gen-total'),total,active);
+  for(const [field,target,automatic] of [['.gen-week','.gen-hours',week],['.gen-official-total','.gen-total',total]]){
+   const override=calc.querySelector(`[data-correct="${field}"]`).value;
+   const value=override===''?automatic:settledHours(null,override,diesel?1:field==='.gen-week'?2:0);
+   runtimeOutput(calc.querySelector(field),table.querySelector(target),diesel&&value!==''?Number(value).toFixed(1):value,active||override!=='');
+  }
  }
  updateGen();
  if(!row)renderPreviews();
@@ -208,7 +211,7 @@ function collectGeneratorRows(){return [...document.querySelectorAll('.generator
 function collectGeneratorFaults(){const out={};document.querySelectorAll('#generatorFaultCard tbody tr').forEach(r=>{const v=inputValues(r);out[r.dataset.unit]={datetime:v[0],reason:v[1],result:v[2],remark:v[3]}});return out}
 function collectData(){
  const leakInputs=[...document.querySelector('#leakCard .report-table tbody tr').querySelectorAll('input')];
- const cfCard=document.querySelector('#page-compressor .compact-table:nth-child(2)');const cfSelect=cfCard.querySelector('select');const cfInputs=[...cfCard.querySelectorAll('input,textarea')];
+ const cfCard=el('compressorFaultCard');const cfSelect=cfCard.querySelector('select');const cfInputs=[...cfCard.querySelectorAll('input,textarea')];
  return{station:window.ReportBrowser.station(),year:num(el('reportYear').value),issue:num(el('reportIssue').value),prepared_by:el('preparedBy').value,signed_by:el('signedBy').value,sign_date:el('signDate').value,
  compressors:collectCompressorRows(),compressor_calculation:collectCompressorCalculation(),time_offset:bukharaTimeData,normal_stops:collectNormalStops(),compressor_fault:{unit:cfSelect.value,datetime:cfInputs[0].value,reason:cfInputs[1].value,result:cfInputs[2].value,remark:cfInputs[3].value},
  leak_total_override:el('leakTotalMode').value==='manual'?Array.from({length:6},(_,i)=>el('leakTotal'+i).value):undefined,leak_found:el('leakFound').value,leak_done:el('leakDone').value,leak_pending:el('leakPending').value,leak_detail:{date:leakInputs[0].value,status:leakInputs[1].value,result:leakInputs[2].value},leak_week_found:leakInputs[3].value,leak_week_done:leakInputs[4].value,leak_month_found:leakInputs[5].value,leak_month_done:leakInputs[6].value,leak_year_found:leakInputs[7].value,leak_year_done:leakInputs[8].value,
@@ -390,6 +393,16 @@ function normalStopPreview(stops,units){
  const record=(unit,i)=>['date','stop','start','reason'].map(key=>stops[unit]?.[i]?.[key]??'');
  return reportTable([reportRow([...group(units[0]),...group(units[1])],'th'),reportRow([...headers,...headers],'th'),...([0,1].map(i=>reportRow([...record(units[0],i),...record(units[1],i)]))),reportRow(group(units[2]),'th'),reportRow(headers,'th'),...[0,1].map(i=>reportRow(record(units[2],i)))],'normal-stop-preview');
 }
+function leakPreview(d){
+ const counts=['week','month','year'].flatMap(period=>[d[`leak_${period}_found`],d[`leak_${period}_done`]]);
+ const headers=['序号','发现日期','漏点及状态','处理时间、措施及结果'].map(text=>[text,1,2]);
+ return reportTable([
+  reportRow([...headers,['周累计',2],['月累计',2],[`${d.year}年累计`,2]],'th'),
+  reportRow(['发现漏点','处理漏点','发现漏点','处理漏点','发现漏点','处理漏点'],'th'),
+  reportRow([1,d.leak_detail.date,d.leak_detail.status,d.leak_detail.result,...counts]),
+  reportRow([['合计',4],...(d.leak_total_override??counts)])
+ ],'leak-preview');
+}
 function drainPreview(d){
  const station=wordStation(d.station), detail=d.drain_detail;
  const measures=(key,label,unit)=>['week','month','year','history'].map((period,i)=>[window.ReportWord.drainMeasure(d[`drain_${period}_${key}`],i?label:'',unit),i===3?1:2]);
@@ -405,17 +418,18 @@ function renderPreviews(){
  const d=collectData(),body=id=>document.querySelector(`#${id} .preview-body`);if(!body('preview-1'))return;
  body('preview-1').innerHTML=tableHtml(['站场','机组','状态','168h','故障','计划','本周','累计','距故障','不备用原因'],d.compressors.map(x=>[d.station,window.ReportBrowser.unit(x.unit),x.status,168,x.fault,x.plan,x.run,x.total,x.since_fault,x.reason]));
 
+ el('compressorFaultStation').textContent=d.station;
  const fault=d.compressor_fault;
  const faultRow=[fault.datetime,fault.reason,fault.result,fault.remark].some(text=>text.trim())?[d.station,window.ReportBrowser.unit(fault.unit),fault.datetime,fault.reason,fault.result,fault.remark]:Array(6).fill('');
  body('preview-1').innerHTML+=`<h4>正常启停机统计</h4>${normalStopPreview(d.normal_stops,d.compressors.map(x=>x.unit))}<h4>故障停机统计</h4>${tableHtml(['站场','机组','日期 / 时间','故障原因','处理办法及结果','备注'],[faultRow])}`;
- body('preview-2').innerHTML=`<p>本周发现漏点${esc(window.ReportWord.rounded(d.leak_found))}处，处理完成${esc(window.ReportWord.rounded(d.leak_done))}处，待处理${esc(window.ReportWord.rounded(d.leak_pending))}处。</p>${tableHtml(['序号','发现日期','漏点及状态','处理措施及结果','周发现','周处理','月发现','月处理','年发现','年处理'],[[1,d.leak_detail.date,d.leak_detail.status,d.leak_detail.result,d.leak_week_found,d.leak_week_done,d.leak_month_found,d.leak_month_done,d.leak_year_found,d.leak_year_done],['合计','','','',...(d.leak_total_override??[d.leak_week_found,d.leak_week_done,d.leak_month_found,d.leak_month_done,d.leak_year_found,d.leak_year_done])]])}<h4>排污情况</h4><p>本周${esc(wordStation(d.station))}进行排污作业${esc(window.ReportWord.rounded(d.drain_count))}次。</p>${drainPreview(d)}`;
+ body('preview-2').innerHTML=`<p>本周发现漏点${esc(window.ReportWord.rounded(d.leak_found))}处，处理完成${esc(window.ReportWord.rounded(d.leak_done))}处，待处理${esc(window.ReportWord.rounded(d.leak_pending))}处。</p>${leakPreview(d)}<h4>排污情况</h4><p>本周${esc(wordStation(d.station))}进行排污作业${esc(window.ReportWord.rounded(d.drain_count))}次。</p>${drainPreview(d)}`;
  const drainStation=wordStation(d.station);
  el('drainSentenceStation').textContent=drainStation;
  el('drainTotalsStation').textContent=drainStation;
  document.querySelector('[data-drain-station]').value=(d.drain_detail.date||d.drain_detail.description)?drainStation:'';
  body('preview-3').innerHTML=tableHtml(['站场','需协调解决的问题'],[[d.station,d.coordination]]);
  body('preview-4').innerHTML=tableHtml(['站场','运行时间'],[[d.station,`空压机A机累计运行${d.air_a}小时；\n空压机B机累计运行${d.air_b}小时；`]]);
- body('preview-5').innerHTML=tableHtml(['燃气发电机','状态','本周h','总计h','故障原因'],d.generators.map(x=>[x.unit,x.status,x.week,x.total,x.reason]));
+ body('preview-5').innerHTML=tableHtml(['燃气发电机','状态','本周h','总计h','故障原因'],d.generators.map(x=>[x.unit,x.status,x.unit==='柴油发电机'&&x.week!==''?Number(x.week).toFixed(1):x.week,x.total,x.reason]));
  const generatorFaults=Object.entries(d.generator_faults).map(([unit,x])=>[d.station,unit,x.datetime,x.reason,x.result,x.remark]);
  body('preview-5').innerHTML+=`<h4>发电机故障停机统计</h4>${tableHtml(['站场','机组','日期 / 时间','故障原因','处理办法及结果','备注'],generatorFaults)}`;
  const ground=window.ReportWord.temperature(d.temp_high,d.temp_low);

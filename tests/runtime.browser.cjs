@@ -46,6 +46,55 @@ function browserTest(name, exercise) {
     }
   });
 }
+browserTest('template layout keeps correction controls horizontal and tables locally scrollable', async page => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({width,height:900});
+    const layout=await page.evaluate(()=>{
+      const panel=document.querySelector('#compressorCalcPanel');
+      panel.closest('.page').classList.add('active');
+      panel.hidden=false;
+      const correction=panel.querySelector('.runtime-correction');
+      correction.open=true;
+      const boxes=[...correction.querySelectorAll('summary,input')].map(x=>x.getBoundingClientRect());
+      const last=boxes.at(-1);
+      const reachable=last.right<=panel.getBoundingClientRect().left+panel.scrollWidth;
+      const noPageOverflow=document.documentElement.scrollWidth<=innerWidth;
+      panel.closest('.page').classList.remove('active');
+      document.querySelector('#page-station').classList.add('active');
+      const drain=document.querySelector('#drainCard .table-scroll');
+      return {horizontal:boxes.every((box,i)=>box.width>0&&(!i||box.left>=boxes[i-1].right)&&Math.abs(box.y+box.height/2-boxes[0].y-boxes[0].height/2)<5),reachable,local:noPageOverflow&&drain.clientWidth>0&&drain.clientWidth<=innerWidth&&document.documentElement.scrollWidth<=innerWidth};
+    });
+    assert.deepEqual(layout,{horizontal:true,reachable:true,local:true},`viewport ${width}`);
+  }
+  assert.deepEqual(await page.locator('#compressorFaultCard th').allTextContents(),['站场','机组','日期/时间','故障停机原因','处理办法及结果','备注']);
+  assert.equal(await page.locator('.leak-preview tr:last-child td').first().getAttribute('colspan'),'4');
+  assert.equal(await page.locator('.leak-preview tr:first-child th:nth-child(5)').getAttribute('colspan'),'2');
+  assert.equal(await page.locator('#drainCard .word-grid tr').count(),7);
+});
+
+browserTest('four generator overrides feed preview and Word without changing raw readings or diesel offset', async page => {
+  page.on('dialog',dialog=>dialog.accept());
+  const actual=await page.evaluate(async()=>{
+    const set=(selector,value)=>{const field=document.querySelector(selector);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));};
+    for(const [i,week,total] of [[1,'10','1001'],[2,'0','1002'],[3,'30','1003'],[4,'12.5','1004.6']]){
+      set(`#gen-week-override-${i}`,week);set(`#gen-official-total-override-${i}`,total);
+    }
+    const preview=[...document.querySelectorAll('#preview-5 .table-scroll:first-child tbody tr')].map(r=>[r.cells[2].textContent,r.cells[3].textContent]);
+    const {blob}=await ReportBrowser.request('/api/export',collectData());
+    const zip=await JSZip.loadAsync(await blob.arrayBuffer());
+    const doc=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
+    const rows=[...doc.getElementsByTagNameNS('*','tbl')[7].getElementsByTagNameNS('*','tr')];
+    const word=rows.slice(2,6).map(r=>[...r.getElementsByTagNameNS('*','tc')].slice(2,4).map(c=>[...c.getElementsByTagNameNS('*','t')].map(t=>t.textContent).join('')));
+    set('#diesel-gen-prev','50');set('#diesel-gen-current','60');
+    set('#gen-week-override-4','');set('#gen-official-total-override-4','');
+    return {preview,word,auto:collectGeneratorCalculation().at(-1)};
+  });
+  const expected=[['10','1001'],['0','1002'],['30','1003'],['12.5','1004.6']];
+  assert.deepEqual(actual.preview,expected);
+  assert.deepEqual(actual.word,expected);
+  assert.deepEqual(actual.auto,{unit:'柴油发电机',previous_total:'50',current_total:'60',offset:'0',projected_total:'60',week_run:'10.0',official_total:'60.0'});
+});
+
 browserTest('default blank master exports without selecting any file', async page => {
   const summary = await page.evaluate(async () => {
     const {blob, filename} = await window.ReportBrowser.request('/api/export', {year: 2026, issue: 30, compressors: [], compressor_fault: {}});
