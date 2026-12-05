@@ -71,4 +71,3 @@
 .drain-period-table col{width:20%}
 .drain-period-table :is(th,td){text-align:center;white-space:normal;overflow-wrap:anywhere}
 .table-scroll:has(>.drain-preview)+.table-scroll{margin-top:8px}
-#drainStation2{background:#edf4f8}

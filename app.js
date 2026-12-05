@@ -215,7 +215,7 @@ function collectData(){
  return{station:window.ReportBrowser.station(),year:num(el('reportYear').value),issue:num(el('reportIssue').value),prepared_by:el('preparedBy').value,signed_by:el('signedBy').value,sign_date:el('signDate').value,
  compressors:collectCompressorRows(),compressor_calculation:collectCompressorCalculation(),time_offset:bukharaTimeData,normal_stops:collectNormalStops(),compressor_fault:{unit:cfSelect.value,datetime:cfInputs[0].value,reason:cfInputs[1].value,result:cfInputs[2].value,remark:cfInputs[3].value},
  leak_total_override:el('leakTotalMode').value==='manual'?Array.from({length:6},(_,i)=>el('leakTotal'+i).value):undefined,leak_found:el('leakFound').value,leak_done:el('leakDone').value,leak_pending:el('leakPending').value,leak_detail:{date:leakInputs[0].value,status:leakInputs[1].value,result:leakInputs[2].value},leak_week_found:leakInputs[3].value,leak_week_done:leakInputs[4].value,leak_month_found:leakInputs[5].value,leak_month_done:leakInputs[6].value,leak_year_found:leakInputs[7].value,leak_year_done:leakInputs[8].value,
- drain_count:el('drainCount').value,drain_detail:{segment:el('drainSegment').value,date:el('drainDate').value,description:el('drainDescription').value},drain_detail2:{segment:el('drainSegment2').value,date:el('drainDate2').value,description:el('drainDescription2').value},drain_week_liquid:el('drainWeekLiquid').value,drain_month_liquid:el('drainMonthLiquid').value,drain_year_liquid:el('drainYearLiquid').value,drain_history_liquid:el('drainHistoryLiquid').value,drain_week_dust:el('drainWeekDust').value,drain_month_dust:el('drainMonthDust').value,drain_year_dust:el('drainYearDust').value,drain_history_dust:el('drainHistoryDust').value,coordination:el('coordination').value,
+ drain_count:el('drainCount').value,drain_detail:{segment:el('drainSegment').value,date:el('drainDate').value,description:el('drainDescription').value},drain_detail2:{station:el('drainStation2Manual').value.trim(),segment:el('drainSegment2').value,date:el('drainDate2').value,description:el('drainDescription2').value},drain_week_liquid:el('drainWeekLiquid').value,drain_month_liquid:el('drainMonthLiquid').value,drain_year_liquid:el('drainYearLiquid').value,drain_history_liquid:el('drainHistoryLiquid').value,drain_week_dust:el('drainWeekDust').value,drain_month_dust:el('drainMonthDust').value,drain_year_dust:el('drainYearDust').value,drain_history_dust:el('drainHistoryDust').value,coordination:el('coordination').value,
  air_a:el('airA').value,air_b:el('airB').value,air_calculation:collectAirCalculation(),generators:collectGeneratorRows(),generator_calculation:collectGeneratorCalculation(),generator_faults:collectGeneratorFaults(),temp_high:el('tempHigh').value,temp_low:el('tempLow').value,rates:[...document.querySelectorAll('.rate')].map(x=>num(x.value)),legacy_problem:el('legacyProblem').value,raw_work_text:el('rawWorkText').value,work_text:['一、例会纪要相关工作执行情况：',el('meetingWork').value.trim(),'二、各专业重点工作完成情况：',professionalWork(el('workText').value)].filter(Boolean).join('\n'),next_work:window.ReportBrowser.withTraining(el('nextWork').value),image_data:imageData,image_caption:el('imageCaption').value,import_source:importedSource};
 }
 
@@ -276,7 +276,7 @@ function resetImportedSource(){setImportSource(null);el('previousAnalysis').text
 
 function applyImportedPrevious(d){
  setImportSource(d.import_source);
- for(const id of ['drainCount','drainSegment2','drainDate2','drainDescription2'])el(id).value='';
+ for(const id of ['drainCount','drainStation2Manual','drainSegment2','drainDate2','drainDescription2'])el(id).value='';
  document.querySelectorAll('[data-correct]').forEach(field=>field.value='');
  restoreRuntimeDerivedRows([]);
  document.querySelectorAll('.calc-current-total,.air-current,.gen-current,.compressor-row .run,.compressor-row .total,.compressor-row .since-fault,#airA,#airB,.gen-hours,.gen-total').forEach(field=>field.value='');
@@ -406,7 +406,7 @@ function leakPreview(d){
 function drainPreview(d){
  const station=wordStation(d.station), detail=d.drain_detail;
  const measures=(key,label,unit)=>['week','month','year','history'].map((period,i)=>window.ReportWord.drainMeasure(d[`drain_${period}_${key}`],i?label:'',unit));
- const detailRow=(item,i)=>reportRow([i,item.segment,(item.date||item.description||(i===2&&item.segment))?station:'',item.date,item.description]);
+ const detailRow=(item,i)=>reportRow([i,item.segment,i===2?item.station:(item.date||item.description)?station:'',item.date,item.description]);
  return reportTable([reportRow(['序号','管 段','场站','作业日期','作业位置及描述'],'th'),detailRow(detail,1),detailRow(d.drain_detail2,2)],'drain-preview')+
  reportTable([reportRow([['全线排污量统计，液体m³、粉尘kg',5]],'th'),reportRow(['管 段','本周','本月','本年','历年'],'th'),reportRow([[station,1,2],...measures('liquid','液体','m³')]),reportRow(measures('dust','粉尘','kg'))],'drain-period-table');
 }
@@ -428,7 +428,6 @@ function renderPreviews(){
  const drainStation=wordStation(d.station);
  el('drainSentenceStation').textContent=drainStation;
  el('drainTotalsStation').textContent=drainStation;
- el('drainStation2').value=drainStation;
  document.querySelector('[data-drain-station]').value=(d.drain_detail.date||d.drain_detail.description)?drainStation:'';
  el('coordinationStation').textContent=wordStation(d.station);
  el('leakWorkYear').textContent=d.year?`${d.year}年累计`:'年累计';

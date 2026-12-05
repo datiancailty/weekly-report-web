@@ -144,16 +144,21 @@ browserTest('all six pages fit the viewport and leak/drain columns retain their 
     }));
     assert.deepEqual(checks,[true,true],`viewport ${width}`);
   }
-  assert.equal(await page.locator('#drainStation2').inputValue(),'WKC3站');
+  assert.equal(await page.locator('#drainStation2Manual').inputValue(),'');
   await page.locator('#drainDescription2').fill('第二行测试');
   assert.match(await page.locator('.drain-preview tr:nth-child(3)').textContent(),/第二行测试/);
-  const exported=await page.evaluate(async()=>{
+  const exportRow=()=>page.evaluate(async()=>{
     const {blob}=await ReportBrowser.request('/api/export',collectData());
     const zip=await JSZip.loadAsync(await blob.arrayBuffer());
     const xml=new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'),'application/xml');
-    return xml.getElementsByTagNameNS('*','tbl')[4].getElementsByTagNameNS('*','tr')[2].textContent;
+    return [...xml.getElementsByTagNameNS('*','tbl')[4].getElementsByTagNameNS('*','tr')[2].getElementsByTagNameNS('*','tc')].map(cell=>cell.textContent);
   });
-  assert.match(exported,/第二行测试/);
+  const station=page.locator('.drain-preview tr:nth-child(3) td:nth-child(3)');
+  assert.equal(await station.textContent(),'');
+  assert.deepEqual(await exportRow(),['2','','','','第二行测试']);
+  await page.locator('#drainStation2Manual').fill('测试场站');
+  assert.equal(await station.textContent(),'测试场站');
+  assert.deepEqual(await exportRow(),['2','','测试场站','','第二行测试']);
 });
 
 browserTest('default blank master exports without selecting any file', async page => {
